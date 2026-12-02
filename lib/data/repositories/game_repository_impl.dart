@@ -14,6 +14,9 @@ class GameRepositoryImpl implements GameRepository {
   bool get hasValidSession => _remoteService.currentSession != null;
 
   @override
+  String? get currentUserId => _remoteService.currentUser?.id;
+
+  @override
   String? get currentUserEmail => _remoteService.currentUser?.email;
 
   @override
@@ -50,7 +53,7 @@ class GameRepositoryImpl implements GameRepository {
   }
 
   @override
-  Future<void> crearPlataforma({
+  Future<Plataforma> crearPlataforma({
     required String nombre,
     required String fabricante,
     required String formato,
@@ -60,12 +63,13 @@ class GameRepositoryImpl implements GameRepository {
     if (userId == null) {
       throw AppException('Vuelve a iniciar sesión para continuar.');
     }
-    await _remoteService.insertPlataforma({
+    final created = await _remoteService.insertPlataforma({
       'nombre': nombre.trim(),
       'fabricante': fabricante.trim(),
       'formato_default': formato.trim(),
       'user_id': userId,
     });
+    return Plataforma.fromJson(created);
   }
 
   @override
@@ -97,13 +101,22 @@ class GameRepositoryImpl implements GameRepository {
   }
 
   @override
-  Future<List<JuegoCatalogo>> getCatalogoGlobal() async {
-    final rawList = await _remoteService.fetchCatalogoGlobal();
-    return rawList.map((json) => JuegoCatalogo.fromJson(json)).toList();
+  Future<CatalogPage> getCatalogoGlobal({
+    int offset = 0,
+    int limit = 40,
+  }) async {
+    final page = await _remoteService.fetchCatalogoGlobal(
+      offset: offset,
+      limit: limit,
+    );
+    return CatalogPage(
+      juegos: page.rows.map(JuegoCatalogo.fromJson).toList(),
+      hasMore: page.hasMore,
+    );
   }
 
   @override
-  Future<void> crearVideojuego({
+  Future<Videojuego> crearVideojuego({
     required String titulo,
     required String genero,
     required String estado,
@@ -115,7 +128,7 @@ class GameRepositoryImpl implements GameRepository {
       throw AppException('Vuelve a iniciar sesión para continuar.');
     }
 
-    await _remoteService.insertVideojuego({
+    final created = await _remoteService.insertVideojuego({
       'user_id': userId,
       'titulo': titulo.trim(),
       'genero': genero.trim(),
@@ -125,6 +138,7 @@ class GameRepositoryImpl implements GameRepository {
           ? imagenUrl.trim()
           : null,
     });
+    return Videojuego.fromJson(created);
   }
 
   @override
@@ -157,18 +171,19 @@ class GameRepositoryImpl implements GameRepository {
   }
 
   @override
-  Future<void> registrarSesion({
+  Future<SesionJuego> registrarSesion({
     required int videojuegoId,
     required int plataformaId,
     required int minutosJugados,
     required String notas,
   }) async {
-    await _remoteService.insertSesion({
+    final created = await _remoteService.insertSesion({
       'videojuego_id': videojuegoId,
       'plataforma_id': plataformaId,
       'minutos_jugados': minutosJugados,
       'notas': notas,
     });
+    return SesionJuego.fromJson(created);
   }
 
   @override

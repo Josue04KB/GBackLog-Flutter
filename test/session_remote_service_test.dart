@@ -48,19 +48,23 @@ void main() {
   late GameRepositoryImpl repository;
   late Object responseBody;
   late int responseStatus;
+  Object Function(HttpRequest)? respond;
   late List<({String method, Uri uri, String body})> requests;
 
   setUp(() async {
     requests = [];
     responseStatus = 200;
     responseBody = <Object>[];
+    respond = null;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
       final body = await utf8.decoder.bind(request).join();
       requests.add((method: request.method, uri: request.uri, body: body));
       request.response.statusCode = responseStatus;
       request.response.headers.contentType = ContentType.json;
-      request.response.write(jsonEncode(responseBody));
+      request.response.write(
+        jsonEncode(respond?.call(request) ?? responseBody),
+      );
       await request.response.close();
     });
     client = SupabaseClient(
@@ -85,6 +89,161 @@ void main() {
       notas: '  Avance editado  ',
     );
   }
+
+  Map<String, dynamic> gameRow(int id) => {
+    'id': id,
+    'titulo': 'Juego $id',
+    'genero': 'RPG',
+    'estado': 'Pendiente',
+    'plataforma': 'PC',
+    'imagen_url': null,
+  };
+
+  test(
+    'la biblioteca recupera más de 1000 juegos con un orden estable',
+    () async {
+      respond = (request) {
+        const total = 1005;
+        final offset = int.parse(request.uri.queryParameters['offset'] ?? '0');
+        final end = (offset + 200).clamp(0, total);
+        request.response.headers.set(
+          'content-range',
+          '$offset-${end - 1}/$total',
+        );
+        return [for (var id = offset; id < end; id++) gameRow(id)];
+      };
+      final games = await repository.getVideojuegos();
+      expect(games, hasLength(1005));
+      expect(games.last.id, 1004);
+      expect(requests, hasLength(6));
+      for (final request in requests) {
+        expect(request.uri.queryParameters['user_id'], 'eq.test-user');
+        expect(
+          request.uri.queryParameters['order'],
+          'creado_en.desc.nullslast,id.desc.nullslast',
+        );
+        expect(request.uri.queryParameters['limit'], '200');
+      }
+    },
+  );
+
+  test(
+    'un límite menor del servidor no trunca las sesiones ni sus totales',
+    () async {
+      respond = (request) {
+        final offset = int.parse(request.uri.queryParameters['offset'] ?? '0');
+        final end = (offset + 2).clamp(0, 5);
+        request.response.headers.set('content-range', '$offset-${end - 1}/5');
+        return [
+          for (var id = offset; id < end; id++)
+            {
+              'id': id,
+              'videojuego_id': 7,
+              'plataforma_id': 3,
+              'minutos_jugados': 60,
+              'notas': 'Avance guardado',
+              'fecha': '2026-11-09T19:27:00Z',
+            },
+        ];
+      };
+      final sessions = await repository.getSesiones(videojuegoId: 7);
+      expect(sessions, hasLength(5));
+      expect(
+        sessions.fold<int>(0, (total, s) => total + s.minutosJugados),
+        300,
+      );
+      expect(requests.map((r) => r.uri.queryParameters['offset']), [
+        '0',
+        '2',
+        '4',
+      ]);
+      for (final request in requests) {
+        expect(request.uri.queryParameters['videojuego_id'], 'eq.7');
+        expect(
+          request.uri.queryParameters['order'],
+          'fecha.desc.nullslast,id.desc.nullslast',
+        );
+      }
+    },
+  );
+
+  test(
+    'Explorar respeta rango y detecta la última página usando el conteo',
+    () async {
+      respond = (request) {
+        final offset = int.parse(request.uri.queryParameters['offset'] ?? '0');
+        request.response.headers.set('content-range', '$offset-$offset/2');
+        return [
+          {'titulo': 'Juego $offset'},
+        ];
+      };
+      final first = await repository.getCatalogoGlobal(limit: 40);
+      final second = await repository.getCatalogoGlobal(offset: 1, limit: 40);
+      expect(first.juegos, hasLength(1));
+      expect(first.hasMore, isTrue);
+      expect(second.hasMore, isFalse);
+      expect(requests.last.uri.queryParameters['offset'], '1');
+      expect(requests.last.uri.queryParameters['limit'], '40');
+    },
+  );
+
+  test(
+    'crear juego usa una sola petición y devuelve el id confirmado',
+    () async {
+      responseBody = gameRow(77);
+      final game = await repository.crearVideojuego(
+        titulo: 'Juego 77',
+        genero: 'RPG',
+        estado: 'Pendiente',
+        plataforma: 'PC',
+      );
+      expect(game.id, 77);
+      expect(requests.single.method, 'POST');
+      expect(requests.single.uri.queryParameters['select'], contains('id'));
+      expect(jsonDecode(requests.single.body)['user_id'], 'test-user');
+    },
+  );
+
+  test(
+    'crear sesión devuelve la fecha e id del servidor sin otra lectura',
+    () async {
+      responseBody = {
+        'id': 23,
+        'videojuego_id': 7,
+        'plataforma_id': 3,
+        'minutos_jugados': 45,
+        'notas': 'Nueva partida',
+        'fecha': '2026-11-09T19:27:00Z',
+      };
+      final session = await repository.registrarSesion(
+        videojuegoId: 7,
+        plataformaId: 3,
+        minutosJugados: 45,
+        notas: 'Nueva partida',
+      );
+      expect(session.id, 23);
+      expect(session.fecha.toUtc(), DateTime.utc(2026, 11, 9, 19, 27));
+      expect(requests.single.method, 'POST');
+    },
+  );
+
+  test('crear plataforma devuelve los datos limpios y confirmados', () async {
+    responseBody = {
+      'id': 4,
+      'nombre': 'PC',
+      'fabricante': 'Varios',
+      'formato_default': 'Digital',
+      'user_id': 'test-user',
+    };
+    final platform = await repository.crearPlataforma(
+      nombre: ' PC ',
+      fabricante: ' Varios ',
+      formato: ' Digital ',
+    );
+    expect(platform.id, 4);
+    expect(requests.single.method, 'POST');
+    expect(jsonDecode(requests.single.body)['nombre'], 'PC');
+  });
 
   test('nombre de usuario lee metadata y mantiene compatibilidad con cuentas antiguas', () {
     expect(repository.currentUsername, 'legacy');

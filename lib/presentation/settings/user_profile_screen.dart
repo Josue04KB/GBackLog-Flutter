@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../widgets/app_network_image.dart';
+
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -26,6 +29,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       final picked = await ImagePicker().pickImage(
         source: ImageSource.gallery,
         imageQuality: 70,
+        maxWidth: 512,
+        maxHeight: 512,
       );
       if (picked == null || !mounted) return;
       final settings = context.read<SettingsViewModel>();
@@ -294,7 +299,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                       ),
                                     )
                                   : avatar != null && avatar.isNotEmpty
-                                  ? Image.network(
+                                  ? AppNetworkImage(
                                       avatar,
                                       fit: BoxFit.cover,
                                       errorBuilder: (_, _, _) =>

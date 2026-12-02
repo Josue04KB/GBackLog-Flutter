@@ -1,4 +1,5 @@
 import '../../core/errors/app_exception.dart';
+import '../models/game_models.dart';
 import '../repositories/game_repository.dart';
 import 'validar_sesion.dart';
 
@@ -7,7 +8,7 @@ class RegistrarSesionUseCase {
 
   RegistrarSesionUseCase(this._repository);
 
-  Future<void> execute({
+  Future<SesionJuego> execute({
     required int? videojuegoId,
     required int? plataformaId,
     required int minutosJugados,
@@ -26,7 +27,7 @@ class RegistrarSesionUseCase {
     final notasLimpias = notas.trim();
 
     // Si pasa todas las reglas de dominio, se envía al repositorio
-    await _repository.registrarSesion(
+    return _repository.registrarSesion(
       videojuegoId: videojuegoId,
       plataformaId: plataformaId,
       minutosJugados: minutosJugados,

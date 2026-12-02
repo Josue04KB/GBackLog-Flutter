@@ -92,6 +92,14 @@ class JuegoCatalogo {
   }
 }
 
+class CatalogPage {
+  final List<JuegoCatalogo> juegos;
+  final bool hasMore;
+
+  CatalogPage({required List<JuegoCatalogo> juegos, required this.hasMore})
+    : juegos = List.unmodifiable(juegos);
+}
+
 class SesionJuego {
   final int id;
   final int videojuegoId;

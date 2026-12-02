@@ -77,6 +77,34 @@ El proyecto se organiza en capas de presentación, dominio y datos:
 Herramientas principales: Flutter, Dart, Supabase, `provider`, `go_router`,
 `intl` e `image_picker`.
 
+## Carga de datos e imágenes
+
+- La biblioteca y las plataformas se consultan en paralelo; las peticiones
+  simultáneas de la misma lista comparten una sola carga.
+- Crear juegos, plataformas y sesiones actualiza la pantalla con la respuesta
+  confirmada de Supabase. No vuelve a descargar las listas después de guardar.
+- Explorar carga hasta 40 juegos por petición y solicita el siguiente bloque
+  al acercarse al final; permite reintentar sin perder los resultados cargados.
+- La biblioteca, plataformas e historial se recuperan en bloques de hasta 200
+  filas hasta completar el conteo. Así se conserva la búsqueda de toda la
+  colección y el tiempo total, incluso si Supabase limita cada respuesta.
+- Las miniaturas se decodifican según su tamaño en pantalla. Las nuevas fotos
+  de perfil se seleccionan con un máximo de 512 × 512 y los pósteres con un
+  máximo de 1600 × 1600, conservando su proporción.
+- La raíz de la aplicación escucha únicamente los cambios del tema, no los
+  guardados de Configuración. Los datos en memoria se vacían al cambiar de
+  cuenta y se descartan las respuestas de cargas anteriores.
+
+Estas optimizaciones no requieren SQL nuevo. Se mantienen los permisos de
+lectura y escritura existentes. Los archivos ya almacenados en Supabase no se
+eliminan automáticamente; su limpieza requiere comprobar antes sus referencias.
+La reducción de memoria al mostrar imágenes no reduce por sí sola la descarga
+de imágenes antiguas: se sigue descargando su URL original.
+
+Para medir fluidez, memoria y tiempos reales, ejecutar en un teléfono con
+`flutter run --profile` y usar Flutter DevTools. Las pruebas automatizadas
+verifican consultas, paginación, totales y navegación; no son un benchmark.
+
 ## Ejecutar el proyecto
 
 1. Instalar Flutter y un emulador o dispositivo Android.

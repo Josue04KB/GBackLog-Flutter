@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../widgets/app_network_image.dart';
+
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -96,7 +99,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       backgroundColor: const Color(0xFF7C5CFF),
                       backgroundImage:
                           (avatarUrl != null && avatarUrl.isNotEmpty)
-                          ? NetworkImage(avatarUrl)
+                          ? resizedNetworkImage(context, avatarUrl, 60)
                           : null,
                       child: (avatarUrl == null || avatarUrl.isEmpty)
                           ? const Icon(
@@ -167,7 +170,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               activeThumbColor: const Color(0xFF7C5CFF),
               onChanged: (val) {
                 settingsVm.toggleTheme(val);
-                setState(() {});
               },
             ),
             const SizedBox(height: 24),
@@ -311,8 +313,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!mounted) return;
 
     if (eliminada) {
-      await catalogVm.cargarMaestros();
-      if (!mounted) return;
+      catalogVm.quitarPlataforma(plataformaId);
       ScaffoldMessenger.of(this.context).showSnackBar(
         SnackBar(content: Text('Plataforma "$nombrePlataforma" eliminada')),
       );
@@ -367,6 +368,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     fabricante: draft.fabricante,
                     formato: draft.formato,
                   );
+            if (ok && mounted && settingsVm.savedPlatform != null) {
+              catalogVm.aplicarPlataforma(settingsVm.savedPlatform!);
+            }
             return ok
                 ? null
                 : settingsVm.errorMessage ??
@@ -376,16 +380,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
     if (saved != true || !mounted) return;
-    final refreshed = await catalogVm.cargarMaestros();
-    if (!mounted) return;
     ScaffoldMessenger.of(this.context).showSnackBar(
       SnackBar(
         content: Text(
-          refreshed
-              ? plataforma == null
-                    ? 'Plataforma creada'
-                    : 'Plataforma actualizada'
-              : 'Plataforma guardada. No pudimos actualizar la lista. Vuelve a abrir Configuración.',
+          plataforma == null ? 'Plataforma creada' : 'Plataforma actualizada',
         ),
       ),
     );

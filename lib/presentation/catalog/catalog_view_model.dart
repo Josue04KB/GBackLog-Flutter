@@ -1,63 +1,80 @@
-import '../../core/errors/error_messages.dart';
-
 import 'package:flutter/foundation.dart';
 
+import '../../core/errors/error_messages.dart';
 import '../../domain/models/game_models.dart';
 import '../../domain/repositories/game_repository.dart';
 import '../widgets/ui_state.dart';
 
 class CatalogViewModel extends ChangeNotifier {
   CatalogViewModel(this._repository);
-
   final GameRepository _repository;
 
   ViewState _state = ViewState.loading;
   ViewState _catalogoGlobalState = ViewState.loading;
   String? _errorMessage;
   String? _catalogoGlobalErrorMessage;
-  List<Videojuego> _videojuegos = [];
-  List<Plataforma> _plataformas = [];
-  List<JuegoCatalogo> _catalogoGlobal = [];
+  List<Videojuego> _videojuegos = const [];
+  List<Plataforma> _plataformas = const [];
+  List<JuegoCatalogo> _catalogoGlobal = const [];
   String _filtroEstado = 'Todos';
+  Future<bool>? _maestrosRequest;
+  Future<bool>? _catalogoRequest;
+  bool _hasMoreCatalogo = false;
+  bool _loadingMore = false;
+  bool _savingGame = false;
+  int _epoch = 0;
+  int _revision = 0;
 
   ViewState get state => _state;
   ViewState get catalogoGlobalState => _catalogoGlobalState;
   String? get errorMessage => _errorMessage;
   String? get catalogoGlobalErrorMessage => _catalogoGlobalErrorMessage;
-  List<Videojuego> get videojuegos => List.unmodifiable(_videojuegos);
-  List<Plataforma> get plataformas => List.unmodifiable(_plataformas);
-  List<JuegoCatalogo> get catalogoGlobal => List.unmodifiable(_catalogoGlobal);
+  List<Videojuego> get videojuegos => _videojuegos;
+  List<Plataforma> get plataformas => _plataformas;
+  List<JuegoCatalogo> get catalogoGlobal => _catalogoGlobal;
   String get filtroEstado => _filtroEstado;
+  bool get hasMoreCatalogo => _hasMoreCatalogo;
+  bool get loadingMoreCatalogo => _loadingMore;
 
-  List<Videojuego> get videojuegosFiltrados {
-    if (_filtroEstado == 'Todos') {
-      return _videojuegos;
-    }
-    return _videojuegos
-        .where((juego) => juego.estado == _filtroEstado)
-        .toList();
-  }
+  List<Videojuego> get videojuegosFiltrados => _filtroEstado == 'Todos'
+      ? _videojuegos
+      : _videojuegos.where((juego) => juego.estado == _filtroEstado).toList();
 
   void cambiarFiltro(String nuevoFiltro) {
+    if (_filtroEstado == nuevoFiltro) return;
     _filtroEstado = nuevoFiltro;
     notifyListeners();
   }
 
-  Future<bool> cargarMaestros() async {
+  // Las vistas comparten una carga cuando la solicitan al mismo tiempo.
+  Future<bool> cargarMaestros() {
+    if (_maestrosRequest != null) return _maestrosRequest!;
+    final request = _cargarMaestros();
+    _maestrosRequest = request;
+    return request.whenComplete(() {
+      if (identical(_maestrosRequest, request)) _maestrosRequest = null;
+    });
+  }
+
+  Future<bool> _cargarMaestros() async {
+    final epoch = _epoch;
+    final revision = _revision;
     _state = ViewState.loading;
     _errorMessage = null;
     notifyListeners();
-
     try {
-      final videojuegos = await _repository.getVideojuegos();
-      final plataformas = await _repository.getPlataformas();
-
-      _videojuegos = videojuegos;
-      _plataformas = plataformas;
-      _state = videojuegos.isEmpty ? ViewState.empty : ViewState.success;
+      final results = await Future.wait<Object>([
+        _repository.getVideojuegos(),
+        _repository.getPlataformas(),
+      ]);
+      if (epoch != _epoch || revision != _revision) return false;
+      _videojuegos = List.unmodifiable(results[0] as List<Videojuego>);
+      _plataformas = List.unmodifiable(results[1] as List<Plataforma>);
+      _state = _videojuegos.isEmpty ? ViewState.empty : ViewState.success;
       notifyListeners();
       return true;
     } catch (error) {
+      if (epoch != _epoch || revision != _revision) return false;
       _errorMessage = userMessage(
         error,
         fallback: 'No pudimos cargar tu colección. Inténtalo de nuevo.',
@@ -68,26 +85,58 @@ class CatalogViewModel extends ChangeNotifier {
     }
   }
 
-  Future<bool> cargarCatalogoGlobal() async {
-    _catalogoGlobalState = ViewState.loading;
-    _catalogoGlobalErrorMessage = null;
-    notifyListeners();
+  Future<bool> cargarCatalogoGlobal() => _cargarPaginaCatalogo(reset: true);
 
+  Future<bool> cargarMasCatalogo() {
+    if (!_hasMoreCatalogo) return Future.value(false);
+    return _cargarPaginaCatalogo(reset: false);
+  }
+
+  Future<bool> _cargarPaginaCatalogo({required bool reset}) {
+    if (_catalogoRequest != null) return _catalogoRequest!;
+    final request = _obtenerPaginaCatalogo(reset: reset);
+    _catalogoRequest = request;
+    return request.whenComplete(() {
+      if (identical(_catalogoRequest, request)) _catalogoRequest = null;
+    });
+  }
+
+  Future<bool> _obtenerPaginaCatalogo({required bool reset}) async {
+    final epoch = _epoch;
+    _catalogoGlobalErrorMessage = null;
+    if (reset) {
+      _catalogoGlobalState = ViewState.loading;
+    } else {
+      _loadingMore = true;
+    }
+    notifyListeners();
     try {
-      _catalogoGlobal = await _repository.getCatalogoGlobal();
+      final page = await _repository.getCatalogoGlobal(
+        offset: reset ? 0 : _catalogoGlobal.length,
+      );
+      if (epoch != _epoch) return false;
+      _catalogoGlobal = List.unmodifiable([
+        if (!reset) ..._catalogoGlobal,
+        ...page.juegos,
+      ]);
+      _hasMoreCatalogo = page.hasMore;
       _catalogoGlobalState = _catalogoGlobal.isEmpty
           ? ViewState.empty
           : ViewState.success;
-      notifyListeners();
       return true;
     } catch (error) {
+      if (epoch != _epoch) return false;
       _catalogoGlobalErrorMessage = userMessage(
         error,
         fallback: 'No pudimos cargar el catálogo. Inténtalo de nuevo.',
       );
-      _catalogoGlobalState = ViewState.error;
-      notifyListeners();
+      if (reset) _catalogoGlobalState = ViewState.error;
       return false;
+    } finally {
+      if (epoch == _epoch) {
+        _loadingMore = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -97,28 +146,16 @@ class CatalogViewModel extends ChangeNotifier {
     required String estado,
     required String plataforma,
     String? imagenUrl,
-  }) async {
-    _errorMessage = null;
-    notifyListeners();
-
-    try {
-      await _repository.crearVideojuego(
-        titulo: titulo,
-        genero: genero,
-        estado: estado,
-        plataforma: plataforma,
-        imagenUrl: imagenUrl,
-      );
-      return await cargarMaestros();
-    } catch (error) {
-      _errorMessage = userMessage(
-        error,
-        fallback: 'No pudimos guardar el juego. Inténtalo de nuevo.',
-      );
-      notifyListeners();
-      return false;
-    }
-  }
+  }) => _modificarJuego(() async {
+    final creado = await _repository.crearVideojuego(
+      titulo: titulo,
+      genero: genero,
+      estado: estado,
+      plataforma: plataforma,
+      imagenUrl: imagenUrl,
+    );
+    return [creado, ..._videojuegos.where((juego) => juego.id != creado.id)];
+  }, 'No pudimos guardar el juego. Inténtalo de nuevo.');
 
   Future<bool> actualizarVideojuego({
     required int id,
@@ -126,55 +163,124 @@ class CatalogViewModel extends ChangeNotifier {
     required String nuevoEstado,
     required String nuevaPlataforma,
     required String nuevaImagenUrl,
+  }) => _modificarJuego(() async {
+    await _repository.actualizarVideojuego(
+      id: id,
+      titulo: nuevoTitulo,
+      estado: nuevoEstado,
+      plataforma: nuevaPlataforma,
+      imagenUrl: nuevaImagenUrl,
+    );
+    return _videojuegos
+        .map(
+          (juego) => juego.id != id
+              ? juego
+              : Videojuego(
+                  id: id,
+                  titulo: nuevoTitulo.trim(),
+                  genero: juego.genero,
+                  estado: nuevoEstado,
+                  plataforma: nuevaPlataforma.trim(),
+                  imagenUrl: nuevaImagenUrl.trim().isEmpty
+                      ? null
+                      : nuevaImagenUrl.trim(),
+                ),
+        )
+        .toList();
+  }, 'No pudimos actualizar el juego. Inténtalo de nuevo.');
+
+  Future<bool> borrarVideojuego(int id) => _modificarJuego(
+    () async {
+      await _repository.eliminarVideojuego(id);
+      return _videojuegos.where((juego) => juego.id != id).toList();
+    },
+    'No pudimos eliminar el juego. Inténtalo de nuevo.',
+    operation: ErrorOperation.deleteGame,
+  );
+
+  Future<bool> _modificarJuego(
+    Future<List<Videojuego>> Function() change,
+    String fallback, {
+    ErrorOperation operation = ErrorOperation.general,
   }) async {
+    if (_savingGame) return false;
+    final epoch = _epoch;
+    _savingGame = true;
     _errorMessage = null;
     notifyListeners();
-
     try {
-      await _repository.actualizarVideojuego(
-        id: id,
-        titulo: nuevoTitulo,
-        estado: nuevoEstado,
-        plataforma: nuevaPlataforma,
-        imagenUrl: nuevaImagenUrl,
-      );
-
-      final index = _videojuegos.indexWhere((juego) => juego.id == id);
-      if (index != -1) {
-        final actual = _videojuegos[index];
-        _videojuegos[index] = Videojuego(
-          id: actual.id,
-          titulo: nuevoTitulo,
-          genero: actual.genero,
-          estado: nuevoEstado,
-          plataforma: nuevaPlataforma,
-          imagenUrl: nuevaImagenUrl.isEmpty ? null : nuevaImagenUrl,
-        );
-      }
-
-      _state = _videojuegos.isEmpty ? ViewState.empty : ViewState.success;
-      notifyListeners();
+      await _maestrosRequest;
+      if (epoch != _epoch) return false;
+      final juegos = await change();
+      if (epoch != _epoch) return false;
+      _revision++;
+      _videojuegos = List.unmodifiable(juegos);
+      _state = juegos.isEmpty ? ViewState.empty : ViewState.success;
       return true;
     } catch (error) {
+      if (epoch != _epoch) return false;
       _errorMessage = userMessage(
         error,
-        fallback: 'No pudimos actualizar el juego. Inténtalo de nuevo.',
+        fallback: fallback,
+        operation: operation,
       );
-      notifyListeners();
       return false;
+    } finally {
+      if (epoch == _epoch) {
+        _savingGame = false;
+        notifyListeners();
+      }
     }
   }
 
-  Future<String?> subirPortada(String rutaLocal) async {
-    _errorMessage = null;
+  void aplicarPlataforma(Plataforma plataforma) {
+    final anteriores = _plataformas.where((p) => p.id == plataforma.id);
+    final nombreAnterior = anteriores.isEmpty ? null : anteriores.first.nombre;
+    _plataformas = List.unmodifiable(
+      [..._plataformas.where((p) => p.id != plataforma.id), plataforma]
+        ..sort((a, b) => a.id.compareTo(b.id)),
+    );
+    if (nombreAnterior != null && nombreAnterior != plataforma.nombre) {
+      _videojuegos = List.unmodifiable(
+        _videojuegos.map(
+          (juego) =>
+              juego.plataforma.trim().toLowerCase() !=
+                  nombreAnterior.trim().toLowerCase()
+              ? juego
+              : Videojuego(
+                  id: juego.id,
+                  titulo: juego.titulo,
+                  genero: juego.genero,
+                  estado: juego.estado,
+                  plataforma: plataforma.nombre,
+                  imagenUrl: juego.imagenUrl,
+                ),
+        ),
+      );
+    }
+    _revision++;
+    _state = _videojuegos.isEmpty ? ViewState.empty : ViewState.success;
     notifyListeners();
+  }
 
+  void quitarPlataforma(int id) {
+    _plataformas = List.unmodifiable(_plataformas.where((p) => p.id != id));
+    _revision++;
+    _state = _videojuegos.isEmpty ? ViewState.empty : ViewState.success;
+    notifyListeners();
+  }
+
+  Future<String?> subirPortada(String rutaLocal) async {
+    final epoch = _epoch;
+    _errorMessage = null;
     try {
-      return await _repository.subirImagen(
+      final url = await _repository.subirImagen(
         rutaLocal: rutaLocal,
         prefijo: 'cover',
       );
+      return epoch == _epoch ? url : null;
     } catch (error) {
+      if (epoch != _epoch) return null;
       _errorMessage = userMessage(
         error,
         fallback: 'No pudimos subir la imagen. Inténtalo de nuevo.',
@@ -184,24 +290,28 @@ class CatalogViewModel extends ChangeNotifier {
     }
   }
 
-  Future<bool> borrarVideojuego(int id) async {
+  void reset() {
+    _epoch++;
+    _revision++;
+    _maestrosRequest = null;
+    _catalogoRequest = null;
+    _videojuegos = const [];
+    _plataformas = const [];
+    _catalogoGlobal = const [];
+    _state = ViewState.loading;
+    _catalogoGlobalState = ViewState.loading;
     _errorMessage = null;
+    _catalogoGlobalErrorMessage = null;
+    _hasMoreCatalogo = false;
+    _loadingMore = false;
+    _savingGame = false;
+    _filtroEstado = 'Todos';
     notifyListeners();
+  }
 
-    try {
-      await _repository.eliminarVideojuego(id);
-      _videojuegos.removeWhere((juego) => juego.id == id);
-      _state = _videojuegos.isEmpty ? ViewState.empty : ViewState.success;
-      notifyListeners();
-      return true;
-    } catch (error) {
-      _errorMessage = userMessage(
-        error,
-        fallback: 'No pudimos eliminar el juego. Inténtalo de nuevo.',
-        operation: ErrorOperation.deleteGame,
-      );
-      notifyListeners();
-      return false;
-    }
+  @override
+  void dispose() {
+    _epoch++;
+    super.dispose();
   }
 }

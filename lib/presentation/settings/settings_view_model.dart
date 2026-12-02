@@ -3,6 +3,7 @@ import '../../core/errors/error_messages.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../domain/repositories/game_repository.dart';
+import '../../domain/models/game_models.dart';
 
 class SettingsViewModel extends ChangeNotifier {
   final GameRepository _repository;
@@ -12,10 +13,12 @@ class SettingsViewModel extends ChangeNotifier {
   bool _isDarkMode = true; // Tema oscuro por defecto
   bool _isLoading = false;
   String? _errorMessage;
+  Plataforma? _savedPlatform;
 
   bool get isDarkMode => _isDarkMode;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+  Plataforma? get savedPlatform => _savedPlatform;
   String? get userEmail => _repository.currentUserEmail;
   String? get username => _repository.currentUsername;
   String? get userAvatarUrl => _repository.currentUserAvatarUrl;
@@ -30,11 +33,13 @@ class SettingsViewModel extends ChangeNotifier {
     required String fabricante,
     required String formato,
   }) async {
+    if (_isLoading) return false;
+    _savedPlatform = null;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
     try {
-      await _repository.crearPlataforma(
+      _savedPlatform = await _repository.crearPlataforma(
         nombre: nombre,
         fabricante: fabricante,
         formato: formato,
@@ -76,11 +81,12 @@ class SettingsViewModel extends ChangeNotifier {
     required String formato,
   }) async {
     if (_isLoading) return false;
+    _savedPlatform = null;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
     try {
-      await _repository.actualizarPlataforma(
+      _savedPlatform = await _repository.actualizarPlataforma(
         id: id,
         nombre: nombre,
         fabricante: fabricante,

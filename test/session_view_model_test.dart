@@ -20,7 +20,7 @@ class _SessionRepository implements GameRepository {
   }
 
   @override
-  Future<void> registrarSesion({
+  Future<SesionJuego> registrarSesion({
     required int videojuegoId,
     required int plataformaId,
     required int minutosJugados,
@@ -28,6 +28,14 @@ class _SessionRepository implements GameRepository {
   }) async {
     videojuegoIdRegistrado = videojuegoId;
     plataformaIdRegistrada = plataformaId;
+    return SesionJuego(
+      id: 2,
+      videojuegoId: videojuegoId,
+      plataformaId: plataformaId,
+      minutosJugados: minutosJugados,
+      notas: notas,
+      fecha: DateTime(2026, 1, 2),
+    );
   }
 
   @override
@@ -63,30 +71,30 @@ void main() {
       },
     );
 
-    test(
-      'registra y vuelve a cargar las sesiones desde el repositorio',
-      () async {
-        final repository = _SessionRepository(sesiones: [_sesionDePrueba()]);
-        final viewModel = SessionViewModel(
-          repository,
-          RegistrarSesionUseCase(repository),
-        );
+    test('registra con la respuesta del servidor sin volver a descargar las sesiones', () async {
+      final repository = _SessionRepository(sesiones: [_sesionDePrueba()]);
+      final viewModel = SessionViewModel(
+        repository,
+        RegistrarSesionUseCase(repository),
+      );
 
-        final result = await viewModel.registrarNuevaSesion(
-          videojuegoId: 7,
-          plataformaId: 3,
-          minutosJugados: 90,
-          notas: 'Terminé la misión principal',
-          filtroVideojuegoIdActual: 7,
-        );
+      await viewModel.cargarSesiones(videojuegoId: 7);
+      final result = await viewModel.registrarNuevaSesion(
+        videojuegoId: 7,
+        plataformaId: 3,
+        minutosJugados: 90,
+        notas: 'Terminé la misión principal',
+        filtroVideojuegoIdActual: 7,
+      );
 
-        expect(result, isTrue);
-        expect(repository.videojuegoIdRegistrado, 7);
-        expect(repository.plataformaIdRegistrada, 3);
-        expect(repository.getSesionesCalls, 1);
-        expect(viewModel.state, ViewState.success);
-        expect(viewModel.sesiones, hasLength(1));
-      },
-    );
+      expect(result, isTrue);
+      expect(repository.videojuegoIdRegistrado, 7);
+      expect(repository.plataformaIdRegistrada, 3);
+      expect(repository.getSesionesCalls, 1);
+      expect(viewModel.state, ViewState.success);
+      expect(viewModel.sesiones, hasLength(2));
+      expect(viewModel.sesiones.first.id, 2);
+      expect(viewModel.totalMinutos, 180);
+    });
   });
 }

@@ -10,6 +10,25 @@ typedef JsonList = List<JsonMap>;
 
 class SupabaseRemoteService {
   final SupabaseClient _client;
+  static const _gameColumns = 'id,titulo,genero,estado,plataforma,imagen_url';
+  static const _platformColumns =
+      'id,nombre,fabricante,formato_default,user_id';
+  static const _sessionColumns =
+      'id,videojuego_id,plataforma_id,minutos_jugados,notas,fecha,videojuegos(titulo),plataformas(nombre)';
+
+  // La biblioteca y los totales necesitan todos los registros. El conteo de la
+  // primera página permite continuar incluso con un límite menor en Supabase.
+  Future<JsonList> _fetchAll(PostgrestTransformBuilder<JsonList> query) async {
+    const batchSize = 200;
+    final first = await query.range(0, batchSize - 1).count(CountOption.exact);
+    final rows = JsonList.of(first.data);
+    while (rows.length < first.count) {
+      final page = await query.range(rows.length, rows.length + batchSize - 1);
+      if (page.isEmpty) break;
+      rows.addAll(page);
+    }
+    return rows;
+  }
 
   SupabaseRemoteService({SupabaseClient? client})
     : _client = client ?? Supabase.instance.client;
@@ -77,11 +96,12 @@ class SupabaseRemoteService {
 
   Future<JsonList> fetchPlataformas() async {
     try {
-      final response = await _client
-          .from('plataformas')
-          .select()
-          .order('id', ascending: true);
-      return response;
+      return await _fetchAll(
+        _client
+            .from('plataformas')
+            .select(_platformColumns)
+            .order('id', ascending: true),
+      );
     } catch (error) {
       throw AppException(
         userMessage(
@@ -99,12 +119,14 @@ class SupabaseRemoteService {
         throw const AppException('Vuelve a iniciar sesión para continuar.');
       }
 
-      final response = await _client
-          .from('videojuegos')
-          .select()
-          .eq('user_id', userId)
-          .order('creado_en', ascending: false);
-      return response;
+      return await _fetchAll(
+        _client
+            .from('videojuegos')
+            .select(_gameColumns)
+            .eq('user_id', userId)
+            .order('creado_en', ascending: false)
+            .order('id', ascending: false),
+      );
     } catch (error) {
       throw AppException(
         userMessage(
@@ -115,13 +137,26 @@ class SupabaseRemoteService {
     }
   }
 
-  Future<JsonList> fetchCatalogoGlobal() async {
+  Future<({JsonList rows, bool hasMore})> fetchCatalogoGlobal({
+    int offset = 0,
+    int limit = 40,
+  }) async {
     try {
       final response = await _client
           .from('catalogo_global')
-          .select()
-          .order('titulo', ascending: true);
-      return response;
+          .select(
+            'titulo,genero,desarrollador,lanzamiento,imagen_url,descripcion',
+          )
+          .order('titulo', ascending: true)
+          .order('imagen_url', ascending: true)
+          .range(offset, offset + limit - 1)
+          .count(CountOption.exact);
+      return (
+        rows: response.data,
+        hasMore:
+            response.data.isNotEmpty &&
+            offset + response.data.length < response.count,
+      );
     } catch (error) {
       throw AppException(
         userMessage(
@@ -132,9 +167,13 @@ class SupabaseRemoteService {
     }
   }
 
-  Future<void> insertVideojuego(JsonMap data) async {
+  Future<JsonMap> insertVideojuego(JsonMap data) async {
     try {
-      await _client.from('videojuegos').insert(data);
+      return await _client
+          .from('videojuegos')
+          .insert(data)
+          .select(_gameColumns)
+          .single();
     } catch (error) {
       throw AppException(
         userMessage(
@@ -192,16 +231,15 @@ class SupabaseRemoteService {
 
   Future<JsonList> fetchSesiones({int? videojuegoId}) async {
     try {
-      var query = _client
-          .from('sesiones_juego')
-          .select('*, videojuegos(titulo), plataformas(nombre)');
+      var query = _client.from('sesiones_juego').select(_sessionColumns);
 
       if (videojuegoId != null) {
         query = query.eq('videojuego_id', videojuegoId);
       }
 
-      final response = await query.order('fecha', ascending: false);
-      return response;
+      return await _fetchAll(
+        query.order('fecha', ascending: false).order('id', ascending: false),
+      );
     } catch (error) {
       throw AppException(
         userMessage(
@@ -212,9 +250,13 @@ class SupabaseRemoteService {
     }
   }
 
-  Future<void> insertSesion(JsonMap data) async {
+  Future<JsonMap> insertSesion(JsonMap data) async {
     try {
-      await _client.from('sesiones_juego').insert(data);
+      return await _client
+          .from('sesiones_juego')
+          .insert(data)
+          .select(_sessionColumns)
+          .single();
     } catch (error) {
       throw AppException(
         userMessage(
@@ -234,7 +276,7 @@ class SupabaseRemoteService {
           .from('sesiones_juego')
           .update(data)
           .eq('id', id)
-          .select('*, videojuegos(titulo), plataformas(nombre)');
+          .select(_sessionColumns);
       if (updated.isEmpty) {
         throw const AppException(
           'La sesión ya no existe o no tienes permiso para editarla.',
@@ -277,9 +319,13 @@ class SupabaseRemoteService {
   }
 
   // --- Plataformas ---
-  Future<void> insertPlataforma(JsonMap data) async {
+  Future<JsonMap> insertPlataforma(JsonMap data) async {
     try {
-      await _client.from('plataformas').insert(data);
+      return await _client
+          .from('plataformas')
+          .insert(data)
+          .select(_platformColumns)
+          .single();
     } catch (error) {
       throw AppException(
         userMessage(

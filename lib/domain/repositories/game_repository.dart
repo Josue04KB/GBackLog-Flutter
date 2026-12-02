@@ -2,6 +2,7 @@ import '../models/game_models.dart';
 
 abstract class GameRepository {
   bool get hasValidSession;
+  String? get currentUserId;
   String? get currentUserEmail;
   String? get currentUsername;
   String? get currentUserAvatarUrl;
@@ -16,8 +17,8 @@ abstract class GameRepository {
   Future<List<Plataforma>> getPlataformas();
 
   Future<List<Videojuego>> getVideojuegos();
-  Future<List<JuegoCatalogo>> getCatalogoGlobal();
-  Future<void> crearVideojuego({
+  Future<CatalogPage> getCatalogoGlobal({int offset = 0, int limit = 40});
+  Future<Videojuego> crearVideojuego({
     required String titulo,
     required String genero,
     required String estado,
@@ -34,7 +35,7 @@ abstract class GameRepository {
   Future<void> eliminarVideojuego(int id);
 
   Future<List<SesionJuego>> getSesiones({int? videojuegoId});
-  Future<void> registrarSesion({
+  Future<SesionJuego> registrarSesion({
     required int videojuegoId,
     required int plataformaId,
     required int minutosJugados,
@@ -48,7 +49,7 @@ abstract class GameRepository {
   });
   Future<void> eliminarSesion(int id);
 
-  Future<void> crearPlataforma({
+  Future<Plataforma> crearPlataforma({
     required String nombre,
     required String fabricante,
     required String formato,

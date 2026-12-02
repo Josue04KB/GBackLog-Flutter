@@ -21,6 +21,10 @@ class _Repository implements GameRepository {
   bool loggedIn = true;
   int collectionLoads = 0;
   int inserts = 0;
+  List<JuegoCatalogo>? pagedCatalog;
+  int catalogPageSize = 1;
+  bool failNextPage = false;
+  final catalogOffsets = <int>[];
   final games = [
     Videojuego(
       id: 1,
@@ -76,18 +80,36 @@ class _Repository implements GameRepository {
   @override
   Future<List<SesionJuego>> getSesiones({int? videojuegoId}) async => [];
   @override
-  Future<List<JuegoCatalogo>> getCatalogoGlobal() async => [
-    const JuegoCatalogo(
-      titulo: 'Ori',
-      genero: 'Aventura',
-      desarrollador: 'Moon Studios',
-      lanzamiento: '2020',
-      imagenUrl: 'https://example.invalid/ori.png',
-      descripcion: 'Una aventura de plataformas.',
-    ),
-  ];
+  Future<CatalogPage> getCatalogoGlobal({
+    int offset = 0,
+    int limit = 40,
+  }) async {
+    catalogOffsets.add(offset);
+    if (failNextPage && offset > 0) throw const SocketException('offline');
+    if (pagedCatalog != null) {
+      final end = (offset + catalogPageSize).clamp(0, pagedCatalog!.length);
+      return CatalogPage(
+        juegos: pagedCatalog!.sublist(offset, end),
+        hasMore: end < pagedCatalog!.length,
+      );
+    }
+    return CatalogPage(
+      hasMore: false,
+      juegos: [
+        const JuegoCatalogo(
+          titulo: 'Ori',
+          genero: 'Aventura',
+          desarrollador: 'Moon Studios',
+          lanzamiento: '2020',
+          imagenUrl: 'https://example.invalid/ori.png',
+          descripcion: 'Una aventura de plataformas.',
+        ),
+      ],
+    );
+  }
+
   @override
-  Future<void> crearVideojuego({
+  Future<Videojuego> crearVideojuego({
     required String titulo,
     required String genero,
     required String estado,
@@ -105,6 +127,7 @@ class _Repository implements GameRepository {
         imagenUrl: imagenUrl,
       ),
     );
+    return games.last;
   }
 
   @override
@@ -242,6 +265,65 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Explorar conserva sus juegos al fallar otra página y permite reintentar',
+    (tester) async {
+      final repo = _Repository();
+      repo.pagedCatalog = [
+        for (var i = 0; i < 2; i++)
+          JuegoCatalogo(
+            titulo: 'Catálogo $i',
+            genero: 'RPG',
+            desarrollador: 'Estudio',
+            lanzamiento: '2026',
+            imagenUrl: '',
+            descripcion: 'Aventura',
+          ),
+      ];
+      await _start(tester, repo);
+      await tester.tap(_tab(1));
+      await tester.pumpAndSettle();
+      expect(find.text('Catálogo 0'), findsOneWidget);
+      repo.failNextPage = true;
+      await tester.tap(find.text('Cargar más juegos'));
+      await tester.pumpAndSettle();
+      expect(find.text('Catálogo 0'), findsOneWidget);
+      expect(find.text('Reintentar'), findsOneWidget);
+      repo.failNextPage = false;
+      await tester.tap(find.text('Reintentar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Catálogo 0'), findsOneWidget);
+      expect(find.text('Catálogo 1'), findsOneWidget);
+      expect(find.text('Cargar más juegos'), findsNothing);
+      expect(repo.catalogOffsets, [0, 1, 1]);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Explorar carga otro bloque al desplazarse cerca del final', (
+    tester,
+  ) async {
+    final repo = _Repository()..catalogPageSize = 8;
+    repo.pagedCatalog = [
+      for (var i = 0; i < 12; i++)
+        JuegoCatalogo(
+          titulo: 'Catálogo $i',
+          genero: 'RPG',
+          desarrollador: 'Estudio',
+          lanzamiento: '2026',
+          imagenUrl: '',
+          descripcion: 'Aventura',
+        ),
+    ];
+    await _start(tester, repo);
+    await tester.tap(_tab(1));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -900));
+    await tester.pumpAndSettle();
+    expect(repo.catalogOffsets, [0, 8]);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Explorar permite agregar un juego y regresa a la biblioteca', (
     tester,
   ) async {
@@ -255,6 +337,7 @@ void main() {
     await tester.tap(find.text('Agregar al Backlog'));
     await tester.pumpAndSettle();
     expect(repo.inserts, 1);
+    expect(repo.collectionLoads, 1);
     expect(app.router.routeInformationProvider.value.uri.path, '/catalogo');
     expect(find.text('Ori'), findsOneWidget);
     expect(find.text('4 juegos en tu colección'), findsOneWidget);

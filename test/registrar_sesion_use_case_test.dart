@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gamebacklog_cloud/domain/models/game_models.dart';
 import 'package:gamebacklog_cloud/domain/repositories/game_repository.dart';
 import 'package:gamebacklog_cloud/domain/use_cases/registrar_sesion_use_case.dart';
 
@@ -9,7 +10,7 @@ class _RecordingGameRepository implements GameRepository {
   String? notas;
 
   @override
-  Future<void> registrarSesion({
+  Future<SesionJuego> registrarSesion({
     required int videojuegoId,
     required int plataformaId,
     required int minutosJugados,
@@ -19,6 +20,14 @@ class _RecordingGameRepository implements GameRepository {
     this.plataformaId = plataformaId;
     this.minutosJugados = minutosJugados;
     this.notas = notas;
+    return SesionJuego(
+      id: 1,
+      videojuegoId: videojuegoId,
+      plataformaId: plataformaId,
+      minutosJugados: minutosJugados,
+      notas: notas,
+      fecha: DateTime(2026, 1, 1),
+    );
   }
 
   @override

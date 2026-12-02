@@ -43,7 +43,7 @@ class _SettingsRepository implements GameRepository {
   Future<List<Plataforma>> getPlataformas() async => List.of(plataformas);
 
   @override
-  Future<void> crearPlataforma({
+  Future<Plataforma> crearPlataforma({
     required String nombre,
     required String fabricante,
     required String formato,
@@ -57,6 +57,7 @@ class _SettingsRepository implements GameRepository {
         formatoDefault: formato,
       ),
     );
+    return plataformas.last;
   }
 
   @override

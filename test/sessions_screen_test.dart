@@ -131,7 +131,7 @@ class _SessionRepository implements GameRepository {
   }
 
   @override
-  Future<void> registrarSesion({
+  Future<SesionJuego> registrarSesion({
     required int videojuegoId,
     required int plataformaId,
     required int minutosJugados,
@@ -150,6 +150,7 @@ class _SessionRepository implements GameRepository {
         fecha: DateTime(2026, 11, 9),
       ),
     );
+    return sesiones.last;
   }
 
   @override

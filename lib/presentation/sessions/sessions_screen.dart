@@ -3,6 +3,9 @@ import 'dart:io';
 import '../../core/errors/error_messages.dart';
 
 import 'package:flutter/material.dart';
+
+import '../widgets/app_network_image.dart';
+
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
@@ -373,7 +376,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
   Widget _buildPosterImage(String imagePath, bool isDark) {
     final isUrl = imagePath.startsWith('http');
     if (isUrl) {
-      return Image.network(
+      return AppNetworkImage(
         imagePath,
         width: 105,
         height: 145,
@@ -383,6 +386,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
     } else {
       return Image.file(
         File(imagePath),
+        cacheWidth: imageDecodeWidth(context, 145),
         width: 105,
         height: 145,
         fit: BoxFit.cover,
@@ -441,10 +445,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
         : _portadaPorDefecto(tituloMostrar);
 
     final totalSesiones = sessionVm.sesiones.length;
-    final totalMinutos = sessionVm.sesiones.fold<int>(
-      0,
-      (sum, sesion) => sum + sesion.minutosJugados,
-    );
+    final totalMinutos = sessionVm.totalMinutos;
 
     return Scaffold(
       backgroundColor: bgColor,
@@ -1072,6 +1073,8 @@ class _EditGameScreenState extends State<EditGameScreen> {
       final picked = await picker.pickImage(
         source: ImageSource.gallery,
         imageQuality: 75,
+        maxWidth: 1600,
+        maxHeight: 1600,
       );
       if (picked == null || !mounted) return;
 
@@ -1200,6 +1203,9 @@ class _EditGameScreenState extends State<EditGameScreen> {
           return;
         }
         urlFinal = uploadedUrl;
+        // Reutilizar la subida si falla el guardado del juego y se reintenta.
+        _imagenActual = uploadedUrl;
+        _archivoGaleria = null;
       }
 
       if (!mounted) return;
@@ -1254,13 +1260,14 @@ class _EditGameScreenState extends State<EditGameScreen> {
     if (_archivoGaleria != null) {
       return Image.file(
         _archivoGaleria!,
+        cacheWidth: imageDecodeWidth(context, 145),
         width: 145,
         height: 210,
         fit: BoxFit.cover,
       );
     }
     if (_imagenActual.startsWith('http')) {
-      return Image.network(
+      return AppNetworkImage(
         _imagenActual,
         width: 145,
         height: 210,
@@ -1271,6 +1278,7 @@ class _EditGameScreenState extends State<EditGameScreen> {
     if (_imagenActual.isNotEmpty) {
       return Image.file(
         File(_imagenActual),
+        cacheWidth: imageDecodeWidth(context, 145),
         width: 145,
         height: 210,
         fit: BoxFit.cover,

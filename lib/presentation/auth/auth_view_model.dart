@@ -16,6 +16,7 @@ class AuthViewModel extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
   bool get isAuthenticated => _repository.hasValidSession;
+  String? get userId => _repository.currentUserId;
   String? get userEmail => _repository.currentUserEmail;
   String? get username => _repository.currentUsername;
   String? get userAvatarUrl => _repository.currentUserAvatarUrl;

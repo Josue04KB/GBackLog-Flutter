@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../widgets/app_network_image.dart';
+
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -129,7 +132,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                       backgroundColor: const Color(0xFF7C5CFF),
                       backgroundImage:
                           (avatarUrl != null && avatarUrl.isNotEmpty)
-                          ? NetworkImage(avatarUrl)
+                          ? resizedNetworkImage(context, avatarUrl, 40)
                           : null,
                       child: (avatarUrl == null || avatarUrl.isEmpty)
                           ? const Icon(
@@ -420,7 +423,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: Image.network(
+                    child: AppNetworkImage(
                       imageUrl,
                       fit: BoxFit.cover,
                       errorBuilder: (_, _, _) => Container(

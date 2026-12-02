@@ -1,6 +1,9 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+
+import '../widgets/app_network_image.dart';
+
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -91,87 +94,147 @@ class _AddGameCatalogScreenState extends State<AddGameCatalogScreen> {
         );
       case ViewState.success:
         final juegos = catalogVm.catalogoGlobal;
-        return GridView.builder(
-          padding: const EdgeInsets.all(16),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: 14,
-            mainAxisSpacing: 14,
-            childAspectRatio: 0.75,
-          ),
-          itemCount: juegos.length,
-          itemBuilder: (context, index) {
-            final juego = juegos[index];
-            return GestureDetector(
-              onTap: () => _mostrarHojaDetalleJuego(context, juego, isDark),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF181624) : Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: isDark
-                      ? []
-                      : [
-                          const BoxShadow(
-                            color: Colors.black12,
-                            blurRadius: 4,
-                            offset: Offset(0, 2),
-                          ),
-                        ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: ClipRRect(
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(16),
+        return NotificationListener<ScrollUpdateNotification>(
+          onNotification: (notification) {
+            if (notification.metrics.extentAfter < 400 &&
+                catalogVm.hasMoreCatalogo &&
+                !catalogVm.loadingMoreCatalogo &&
+                catalogVm.catalogoGlobalErrorMessage == null) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted && catalogVm.catalogoGlobalErrorMessage == null) {
+                  catalogVm.cargarMasCatalogo();
+                }
+              });
+            }
+            return false;
+          },
+          child: CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.all(16),
+                sliver: SliverGrid.builder(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 14,
+                    mainAxisSpacing: 14,
+                    childAspectRatio: 0.75,
+                  ),
+                  itemCount: juegos.length,
+                  itemBuilder: (context, index) {
+                    final juego = juegos[index];
+                    return GestureDetector(
+                      onTap: () =>
+                          _mostrarHojaDetalleJuego(context, juego, isDark),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF181624)
+                              : Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          boxShadow: isDark
+                              ? []
+                              : [
+                                  const BoxShadow(
+                                    color: Colors.black12,
+                                    blurRadius: 4,
+                                    offset: Offset(0, 2),
+                                  ),
+                                ],
                         ),
-                        child: Image.network(
-                          juego.imagenUrl,
-                          fit: BoxFit.cover,
-                          errorBuilder: (ctx, err, _) => Container(
-                            color: isDark
-                                ? const Color(0xFF282538)
-                                : Colors.grey.shade200,
-                            child: Icon(
-                              Icons.image_not_supported,
-                              color: isDark ? Colors.white38 : Colors.grey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: ClipRRect(
+                                borderRadius: const BorderRadius.vertical(
+                                  top: Radius.circular(16),
+                                ),
+                                child: AppNetworkImage(
+                                  juego.imagenUrl,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (ctx, err, _) => Container(
+                                    color: isDark
+                                        ? const Color(0xFF282538)
+                                        : Colors.grey.shade200,
+                                    child: Icon(
+                                      Icons.image_not_supported,
+                                      color: isDark
+                                          ? Colors.white38
+                                          : Colors.grey,
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
+                            Padding(
+                              padding: const EdgeInsets.all(10),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    juego.titulo,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: textColor,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    juego.genero,
+                                    style: const TextStyle(
+                                      color: Color(0xFF7C5CFF),
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(10),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            juego.titulo,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: textColor,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            juego.genero,
-                            style: const TextStyle(
-                              color: Color(0xFF7C5CFF),
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                    );
+                  },
                 ),
               ),
-            );
-          },
+              if (catalogVm.hasMoreCatalogo)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                    child: Column(
+                      children: [
+                        if (catalogVm.catalogoGlobalErrorMessage != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Text(
+                              catalogVm.catalogoGlobalErrorMessage!,
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        if (catalogVm.loadingMoreCatalogo)
+                          const Center(child: CircularProgressIndicator())
+                        else
+                          OutlinedButton.icon(
+                            onPressed: catalogVm.cargarMasCatalogo,
+                            icon: Icon(
+                              catalogVm.catalogoGlobalErrorMessage == null
+                                  ? Icons.expand_more
+                                  : Icons.refresh,
+                            ),
+                            label: Text(
+                              catalogVm.catalogoGlobalErrorMessage == null
+                                  ? 'Cargar más juegos'
+                                  : 'Reintentar',
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
         );
     }
   }
@@ -234,7 +297,7 @@ class _AddGameCatalogScreenState extends State<AddGameCatalogScreen> {
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              Image.network(
+                              AppNetworkImage(
                                 imagenUrl,
                                 fit: BoxFit.cover,
                                 errorBuilder: (_, _, _) =>
@@ -316,7 +379,7 @@ class _AddGameCatalogScreenState extends State<AddGameCatalogScreen> {
                                 ),
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(18),
-                                  child: Image.network(
+                                  child: AppNetworkImage(
                                     imagenUrl,
                                     fit: BoxFit.cover,
                                     errorBuilder: (_, _, _) => Container(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import 'core/config/supabase_config.dart';
 import 'core/router/app_router.dart';
 import 'data/repositories/game_repository_impl.dart';
@@ -33,9 +34,7 @@ class MyApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         // 1. Capa de Datos: Servicio Remoto y Repositorio (Contrato -> Impl)
-        Provider<SupabaseRemoteService>(
-          create: (_) => SupabaseRemoteService(),
-        ),
+        Provider<SupabaseRemoteService>(create: (_) => SupabaseRemoteService()),
         ProxyProvider<SupabaseRemoteService, GameRepository>(
           update: (_, service, _) => GameRepositoryImpl(service),
         ),
@@ -76,37 +75,63 @@ class _AppRootView extends StatefulWidget {
 
 class _AppRootViewState extends State<_AppRootView> {
   late final GoRouter _router;
+  late final AuthViewModel _authVm;
+  late final CatalogViewModel _catalogVm;
+  late final SessionViewModel _sessionVm;
+  String? _userId;
+  final _lightTheme = ThemeData(
+    colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+    useMaterial3: true,
+    brightness: Brightness.light,
+  );
+  final _darkTheme = ThemeData(
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: const Color(0xFF7C5CFF),
+      brightness: Brightness.dark,
+    ),
+    useMaterial3: true,
+    brightness: Brightness.dark,
+  );
 
   @override
   void initState() {
     super.initState();
     // Instanciamos el router UNA SOLA VEZ para que no se pierda la pila de navegación al cambiar el tema
-    final authVm = Provider.of<AuthViewModel>(context, listen: false);
-    _router = AppRouter.createRouter(authVm);
+    _authVm = context.read<AuthViewModel>();
+    _catalogVm = context.read<CatalogViewModel>();
+    _sessionVm = context.read<SessionViewModel>();
+    _userId = _authVm.userId;
+    _authVm.addListener(_onAuthChanged);
+    _router = AppRouter.createRouter(_authVm);
+  }
+
+  void _onAuthChanged() {
+    final userId = _authVm.userId;
+    if (_userId == userId) return;
+    _userId = userId;
+    _catalogVm.reset();
+    _sessionVm.reset();
+  }
+
+  @override
+  void dispose() {
+    _authVm.removeListener(_onAuthChanged);
+    _router.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    // Escucha al SettingsViewModel para actualizar el tema visual al instante
-    final settingsVm = context.watch<SettingsViewModel>();
+    final isDarkMode = context.select<SettingsViewModel, bool>(
+      (vm) => vm.isDarkMode,
+    );
 
     return MaterialApp.router(
       title: 'GameBacklog',
       debugShowCheckedModeBanner: false,
-      themeMode: settingsVm.isDarkMode ? ThemeMode.dark : ThemeMode.light,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
-        useMaterial3: true,
-        brightness: Brightness.light,
-      ),
-      darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF7C5CFF),
-          brightness: Brightness.dark,
-        ),
-        useMaterial3: true,
-        brightness: Brightness.dark,
-      ),
+      themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
+      theme: _lightTheme,
+      darkTheme: _darkTheme,
       routerConfig: _router,
     );
   }
