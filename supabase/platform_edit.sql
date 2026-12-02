@@ -1,8 +1,15 @@
--- Ejecutar UNA VEZ en Supabase > SQL Editor > New query > Run.
--- Este archivo no se ejecuta automáticamente desde Flutter.
--- Modelo existente: plataformas.user_id, videojuegos.user_id y videojuegos.plataforma (texto).
+-- OBJETIVO: instalar la función editar_plataforma y sus permisos.
+-- GUÍA: platform_edit.md (requisitos, comprobación y solución de problemas).
+-- REQUISITOS: tablas plataformas y videojuegos existentes, con las columnas
+-- indicadas en la guía. videojuegos debe tener RLS activo antes de aplicar el archivo.
+-- USO: copiar TODO el archivo en Supabase > SQL Editor > nueva consulta > Run.
+-- Flutter no lo ejecuta automáticamente. Se aplica al instalar o actualizar la función,
+-- no al compilar la app ni cada vez que se edita una plataforma.
+-- RESULTADO: comprobar la función con la consulta de platform_edit.md y probar la app.
 begin;
 
+-- 1. Configurar permisos y políticas para consultar y editar filas propias.
+-- Las plataformas compartidas también se pueden consultar.
 alter table public.plataformas enable row level security;
 grant select, update on public.plataformas to authenticated;
 grant select, update on public.videojuegos to authenticated;
@@ -30,6 +37,7 @@ create policy gb_games_update_own_for_platform
   using (user_id = (select auth.uid()))
   with check (user_id = (select auth.uid()));
 
+-- 2. Crear o reemplazar la función que llama Flutter al guardar una plataforma.
 -- SECURITY INVOKER: conserva los permisos y RLS de la persona conectada.
 -- Ambas actualizaciones pertenecen a la misma transacción: si falla una,
 -- se revierte todo. No cambia los IDs ni borra sesiones.
@@ -104,6 +112,7 @@ begin
 end;
 $$;
 
+-- 3. Permitir llamadas de cuentas autenticadas y actualizar la caché de la API.
 revoke all on function public.editar_plataforma(bigint, text, text, text) from public, anon;
 grant execute on function public.editar_plataforma(bigint, text, text, text) to authenticated;
 notify pgrst, 'reload schema';

@@ -1,21 +1,85 @@
-# Permisos para editar y eliminar sesiones
+# Configuración de Supabase
 
-La app permite mantener presionada una tarjeta y elegir **Editar** o **Eliminar**.
-La edición conserva el juego, la plataforma y la fecha original; cambia minutos y
-notas. La plataforma se elige en Editar juego, debajo del estado, y se aplica a
-las nuevas sesiones sin alterar el historial. El borrado requiere confirmación.
-La pantalla actualiza sus totales solo
-cuando Supabase confirma que modificó la fila.
+Empieza aquí para saber qué archivo necesitas. Esta carpeta contiene **2 scripts
+SQL y 3 guías** de GameBacklog.
 
-No se necesitan tablas, columnas, funciones RPC ni activar Realtime. Se utiliza
-la tabla existente `public.sesiones_juego`. Las capturas del usuario confirman
-que ambas tablas tienen `user_id` y RLS activo. En sesiones ya existen SELECT
-e INSERT propios, pero faltan UPDATE y DELETE. No se ha ejecutado SQL contra
-el proyecto remoto desde este repositorio.
+**Si las funciones ya están configuradas y funcionan, no necesitas ejecutar
+los scripts otra vez.** Flutter no los ejecuta al iniciar la app ni al generar
+un APK.
 
-## Qué comprobar en Supabase
+## Qué archivo usar
 
-1. Abre el SQL Editor de tu proyecto y ejecuta esta consulta de solo lectura:
+| Quiero… | Archivo que debo consultar |
+| --- | --- |
+| Entender la carpeta o habilitar la edición y eliminación de sesiones | Esta guía |
+| Aplicar los permisos de sesiones | [session_permissions.sql](session_permissions.sql) |
+| Revisar el registro con nombre de usuario | [registration.md](registration.md) |
+| Habilitar la edición de plataformas | [platform_edit.md](platform_edit.md) |
+| Instalar la función de edición de plataformas | [platform_edit.sql](platform_edit.sql) |
+
+Los archivos `.md` se leen como instrucciones. Los `.sql` se copian al SQL
+Editor cuando la guía indica que hacen falta.
+
+Esta carpeta **no crea una base de datos completa desde cero**. Los scripts
+trabajan sobre tablas existentes. Tampoco incluye la creación del bucket
+`avatars`, de los perfiles ni de la función `delete_user`.
+
+## Cómo ejecutar un script
+
+1. Abre el proyecto de Supabase cuya URL aparece en
+   [supabase_config.dart](../lib/core/config/supabase_config.dart).
+2. Comprueba los requisitos de la guía correspondiente.
+3. Abre **SQL Editor** y crea una consulta nueva.
+4. Copia el contenido completo del archivo `.sql`, desde los comentarios iniciales
+   hasta `commit;`. No copies los delimitadores de un bloque Markdown.
+5. Ejecuta todo el contenido con **Run**.
+6. Una ejecución correcta suele mostrar `Success. No rows returned`. Significa
+   que terminó sin devolver una tabla, no que haya fallado.
+7. Realiza la comprobación indicada en la guía, tanto en Supabase como en la app.
+
+Si aparece un error, conserva su texto y revisa la sección de problemas. Si el
+editor informa que la transacción está abortada, ejecuta `rollback;` antes de
+reintentar el script completo. No continúes ejecutando solo las líneas restantes.
+
+## Editar y eliminar sesiones
+
+Este apartado corresponde a [session_permissions.sql](session_permissions.sql).
+Permite que una cuenta edite o elimine sus propias sesiones y limita una política
+de actualización de videojuegos a su propietario.
+
+### 1. Revisar antes de aplicar
+
+El script espera esta configuración:
+
+- Tablas `public.sesiones_juego` y `public.videojuegos` con columna `user_id`
+  vinculada al propietario autenticado.
+- RLS activo en ambas tablas. RLS son las reglas que determinan qué filas puede
+  consultar o modificar cada cuenta.
+- Permisos de tabla para `authenticated`, el rol de las personas que iniciaron sesión.
+- Políticas de lectura y registro de sesiones propias que funcionen
+  independientemente de las políticas antiguas llamadas `gb_sessions_*`.
+- Una política de UPDATE en `videojuegos` llamada exactamente
+  `Permitir actualizar videojuegos`.
+
+**Ejecuta cada bloque siguiente por separado**, para ver el resultado de cada uno.
+
+Primero, revisa RLS y los permisos de tabla:
+
+```sql
+select
+  tablename as tabla,
+  rowsecurity as rls_activo,
+  has_table_privilege('authenticated', format('%I.%I', schemaname, tablename), 'SELECT') as puede_leer,
+  has_table_privilege('authenticated', format('%I.%I', schemaname, tablename), 'INSERT') as puede_crear,
+  has_table_privilege('authenticated', format('%I.%I', schemaname, tablename), 'UPDATE') as puede_editar,
+  has_table_privilege('authenticated', format('%I.%I', schemaname, tablename), 'DELETE') as puede_eliminar
+from pg_tables
+where schemaname = 'public'
+  and tablename in ('sesiones_juego', 'videojuegos')
+order by tablename;
+```
+
+Luego, revisa las políticas:
 
 ```sql
 select tablename, policyname, roles, cmd, qual, with_check
@@ -23,60 +87,64 @@ from pg_policies
 where schemaname = 'public'
   and tablename in ('sesiones_juego', 'videojuegos')
 order by tablename, policyname;
-
-select relname, relrowsecurity
-from pg_class
-where oid in ('public.sesiones_juego'::regclass, 'public.videojuegos'::regclass);
-
-select
-  has_table_privilege('authenticated', 'public.sesiones_juego', 'SELECT') as puede_leer,
-  has_table_privilege('authenticated', 'public.sesiones_juego', 'UPDATE') as puede_editar,
-  has_table_privilege('authenticated', 'public.sesiones_juego', 'DELETE') as puede_eliminar;
 ```
 
-2. Si RLS está activo y ya existen permisos de `SELECT`, `UPDATE` y `DELETE`
-   (o una política `ALL`) para las sesiones de juegos del usuario conectado,
-   no necesitas agregar otras políticas. Para `UPDATE`, la condición de
-   `WITH CHECK` también debe permitir el registro actualizado.
-3. Para la configuración mostrada, abre
-   [session_permissions.sql](session_permissions.sql), copia todo su contenido
-   actualizado y ejecútalo en una consulta nueva del SQL Editor con **Run**.
-   El script agrega UPDATE y DELETE con `sesiones_juego.user_id = auth.uid()`,
-   igual que las políticas originales. Conserva SELECT e INSERT y limpia las
-   políticas con prefijo `gb_sessions_` de la versión anterior del archivo,
-   si se llegaron a aplicar. Puede ejecutarse otra vez.
-   También corrige la política existente `Permitir actualizar videojuegos`,
-   que en la captura tiene condiciones `true`, para exigir
-   `videojuegos.user_id = auth.uid()` antes y después de actualizar.
-4. La cuenta debe poder consultar sus juegos en `videojuegos` y las plataformas
-   disponibles, como ya requiere el registro de sesiones. Conserva esos permisos.
+Cómo interpretar los resultados:
 
-Las políticas permisivas existentes se combinan con OR: por eso el script
-modifica la política permisiva de videojuegos en lugar de añadir otra junto
-a ella. No desactives RLS para resolver un permiso faltante. El script no
-elimina registros. Si aparece un error, la transacción debe revertirse completa;
-no ejecutes solo una parte. El nombre de la política de videojuegos debe
-coincidir con el mostrado en la captura.
+- Deben aparecer las dos tablas con `rls_activo = true`.
+- Tener `puede_editar = true` o `puede_eliminar = true` **no basta**:
+  también deben existir políticas que permitan esas operaciones sobre filas propias.
+- `SELECT` significa leer; `INSERT`, crear; `UPDATE`, editar; `DELETE`, eliminar.
+- `qual` es la condición para acceder a la fila; `with_check` valida los datos
+  nuevos en INSERT o UPDATE. Que una columna no aplicable muestre `NULL` es normal.
+- Si las operaciones necesarias ya están permitidas solo para el propietario,
+  puedes pasar directamente a la prueba desde la app.
 
-## Comprobación después de configurarlo
+### 2. Aplicar cuando falten las políticas
 
-Ejecuta de nuevo la primera consulta por separado. Deben aparecer cuatro
-políticas de sesiones: SELECT, INSERT, UPDATE y DELETE. La política UPDATE de
-videojuegos debe mostrar la comprobación de `user_id` en ambas condiciones,
-en lugar de `true`.
+Si los requisitos anteriores se cumplen y faltan las políticas de edición o
+eliminación, ejecuta [session_permissions.sql](session_permissions.sql) siguiendo
+los pasos de «Cómo ejecutar un script».
 
-Desde la app, crea una sesión de prueba, edítala y vuelve a abrir la pantalla
-para verificar que persistió. Elimínala y comprueba el contador y el tiempo
-total. Con otra cuenta, comprueba que no puedes ver ni modificar sesiones
-ajenas. Si el servidor no permite el cambio o ya no existe la fila, la app
-muestra un error y conserva los datos visibles para evitar un falso éxito.
+El script:
 
-Las pruebas locales cubren el cliente y usan datos simulados; no certifican las
-políticas instaladas en el proyecto remoto.
+- Reemplaza las políticas `gb_sessions_update_own_game` y
+  `gb_sessions_delete_own_game` con la condición `auth.uid() = user_id`.
+- Elimina las políticas antiguas `gb_sessions_select_own_game` y
+  `gb_sessions_insert_own_game`. Por eso deben existir otras políticas adecuadas
+  de SELECT e INSERT antes de aplicarlo.
+- Ajusta `Permitir actualizar videojuegos` para que solo permita editar juegos propios.
+- No crea tablas, no activa RLS ni concede permisos de tabla; estos son requisitos previos.
+- No borra sesiones ni videojuegos. Puede volver a ejecutarse si se mantienen sus requisitos.
 
-Conserva el archivo SQL como respaldo. Flutter no lo ejecuta al iniciar la app
-ni al compilar el APK; se aplica manualmente en el SQL Editor.
+Otras políticas permisivas pueden ampliar el acceso aunque estas sean correctas.
+Revisa el conjunto de reglas, especialmente si alguna utiliza `true` sin limitar
+el propietario. [Cómo funcionan las políticas RLS](https://supabase.com/docs/guides/database/postgres/row-level-security).
 
-Referencias oficiales:
-- [Políticas RLS, UPDATE y SELECT](https://supabase.com/docs/guides/database/postgres/row-level-security)
-- [DELETE con RLS en Flutter](https://supabase.com/docs/reference/dart/delete)
+### 3. Comprobar el resultado
+
+1. Ejecuta otra vez la consulta de políticas. Deben existir las dos políticas
+   `gb_sessions_update_own_game` y `gb_sessions_delete_own_game`, además de las
+   reglas de lectura y creación. El número total de políticas puede variar.
+2. En la app, registra una sesión en un juego de tu cuenta.
+3. Mantén presionada su tarjeta, elige **Editar**, cambia minutos y notas y guarda.
+4. Sal y vuelve a abrir el juego para comprobar que el cambio se conserva.
+5. Elimina esa sesión de prueba y verifica que se actualizan el contador y el tiempo total.
+6. Con una segunda cuenta, comprueba que no aparecen ni se pueden modificar los datos de la primera.
+
+La edición de sesiones conserva el juego, la plataforma y la fecha original.
+Para elegir otra plataforma para las próximas sesiones, usa **Editar juego**.
+
+### Si algo falla
+
+| Resultado | Qué revisar |
+| --- | --- |
+| No aparece una tabla o falta `user_id` | El esquema no coincide con el que necesita el script. Configura las tablas antes de aplicarlo. |
+| No existe `Permitir actualizar videojuegos` | Revisa el nombre y la definición de tu política de UPDATE. El script debe adaptarse a esa configuración; no ejecutes solo una parte. |
+| Un permiso de tabla muestra `false` | Falta ese permiso para `authenticated`; este script no lo concede. |
+| Los permisos son `true`, pero la app rechaza el cambio | Revisa las políticas RLS y que `user_id` corresponda a la cuenta conectada. |
+| Desaparecen las sesiones de la lista tras aplicar el script | Comprueba que siguen existiendo políticas SELECT propias independientes de las antiguas `gb_sessions_select_own_game`. |
+| Mensaje de conexión | Recupera la conexión y reintenta antes de cambiar permisos. |
+
+Las pruebas locales de Flutter usan servicios simulados. La comprobación desde
+la app es necesaria para verificar los permisos de tu proyecto real.

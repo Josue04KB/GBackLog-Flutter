@@ -1,55 +1,101 @@
-# Edición de plataformas
+# Editar plataformas
 
-1. Abre **Supabase → SQL Editor → New query**.
-2. Copia **todo** el contenido de [platform_edit.sql](platform_edit.sql).
-3. Pulsa **Run**. El resultado esperado es `Success. No rows returned`.
-4. Abre la app actualizada, ve a Configuración y pulsa el lápiz a la izquierda de una plataforma creada por tu cuenta.
-5. Modifica nombre, fabricante o formato y pulsa **Guardar cambios**. Comprueba también un juego asociado y registra una sesión.
+[Volver a la guía principal](README.md)
 
-El archivo se conserva en el proyecto, pero Flutter **no lo ejecuta automáticamente**.
-No hemos aplicado cambios al proyecto Supabase remoto desde aquí.
+Esta guía corresponde a [platform_edit.sql](platform_edit.sql). Habilita el
+botón de lápiz de **Configuración → Plataformas Maestras**.
 
-## Qué instala
+## Cuándo necesitas el SQL
 
-Una función `editar_plataforma` y permisos SELECT/UPDATE para filas propias.
-El nombre de la plataforma también se actualiza en los juegos de la misma cuenta,
-porque `videojuegos.plataforma` almacena texto. El guardado es una sola transacción:
-un error revierte ambos cambios. Las sesiones conservan su `plataforma_id`,
-fecha y minutos.
+Úsalo para instalar la función `editar_plataforma` en un proyecto que todavía
+no la tiene, o para actualizarla con la versión del repositorio.
+Si ya puedes editar plataformas y el nombre se actualiza en los juegos,
+no necesitas ejecutarlo de nuevo por cada cambio en Flutter.
 
-La función utiliza `security invoker`, respeta RLS y verifica `auth.uid()`.
-No necesita tablas nuevas, columnas nuevas, Realtime ni claves de servicio.
-Las plataformas compartidas (`user_id is null`) y las de otra cuenta no se pueden
-editar desde esta función. No asignes todas las plataformas compartidas a una
-cuenta para evitar permisos: si necesitas personalizar una, crea una propia.
+## 1. Comprobar los requisitos
 
-Los permisos existentes de INSERT y DELETE se conservan. Las políticas permisivas
-se suman: este archivo no elimina ni corrige otras políticas amplias que pudieran
-existir. La función comprueba el propietario incluso si hubiera políticas amplias.
+El script utiliza estas columnas existentes:
 
-## Si falla
+| Tabla | Columnas utilizadas |
+| --- | --- |
+| `public.plataformas` | `id`, `nombre`, `fabricante`, `formato_default`, `user_id` |
+| `public.videojuegos` | `plataforma` (texto), `user_id` |
 
-- **Edición todavía no disponible:** comprueba que ejecutaste el archivo completo
-  en el mismo proyecto usado por la app.
-- **No tienes permiso:** comprueba que la plataforma pertenece a la cuenta actual
-  y que no hay políticas restrictivas adicionales.
-- **Ya existe un registro:** usa otro nombre. Si dos plataformas disponibles ya
-  tienen el mismo nombre, resuelve esa ambigüedad antes de renombrar, porque los
-  juegos solo guardan el nombre.
-- **Sin conexión:** los datos del formulario permanecen escritos para reintentar.
+La tabla `videojuegos` debe tener RLS activo para proteger las operaciones
+directas de la app. Puedes revisar sus políticas desde la
+[guía principal](README.md#editar-y-eliminar-sesiones).
 
-Para revisar políticas (solo lectura):
+Para saber si la función ya existe, ejecuta esta consulta de solo lectura en
+el SQL Editor:
 
 ```sql
-select tablename, policyname, roles, cmd, qual, with_check
-from pg_policies
-where schemaname = 'public' and tablename in ('plataformas', 'videojuegos')
-order by tablename, policyname;
+select to_regprocedure(
+  'public.editar_plataforma(bigint,text,text,text)'
+) as funcion;
 ```
 
-Las pruebas de Flutter usan un servidor simulado; no verifican las políticas
-reales de tu proyecto. Prueba además con una segunda cuenta: no debe poder
-editar plataformas ajenas.
+- Si devuelve `NULL`, esa función con esos parámetros no está instalada.
+- Si devuelve su nombre, existe. La prueba desde la app confirma si funciona;
+  su existencia no garantiza que la definición o los permisos sean correctos.
 
-Referencias: [funciones de base de datos](https://supabase.com/docs/guides/database/functions)
-y [políticas RLS](https://supabase.com/docs/guides/database/postgres/row-level-security).
+## 2. Aplicar el archivo
+
+1. Confirma que estás en el mismo proyecto de Supabase que utiliza la app.
+2. Abre una consulta nueva en **SQL Editor**.
+3. Copia **todo** [platform_edit.sql](platform_edit.sql), incluido `begin;` y `commit;`.
+4. Pulsa **Run**. Una ejecución correcta suele mostrar `Success. No rows returned`.
+5. Repite la consulta anterior: ahora debe devolver el nombre de la función.
+
+Los pasos comunes y qué hacer si falla una transacción están en
+[Cómo ejecutar un script](README.md#cómo-ejecutar-un-script).
+
+## Qué cambia en Supabase
+
+El script activa RLS en `plataformas`, concede SELECT y UPDATE al rol
+`authenticated` en plataformas y videojuegos, y crea políticas con prefijo
+`gb_platforms_` y `gb_games_*_for_platform`. Conserva las demás políticas y
+los permisos existentes de INSERT y DELETE.
+
+La función guarda nombre, fabricante y formato. Cuando se cambia el nombre,
+también actualiza la plataforma de los juegos de la misma cuenta. Ambas
+operaciones se confirman juntas o se revierten si ocurre un error.
+
+Solo permite editar plataformas cuyo `user_id` coincide con la cuenta conectada.
+Las compartidas (`user_id` vacío o `NULL`) se pueden consultar, pero esta función
+no permite editarlas. Para personalizar una compartida, crea una plataforma propia.
+
+No cambia los identificadores de las plataformas ni las sesiones guardadas.
+La función respeta los permisos del usuario mediante `security invoker`.
+[Referencia de funciones de Supabase](https://supabase.com/docs/guides/database/functions).
+
+El script no elimina otras políticas amplias ni activa RLS en `videojuegos`.
+Si existen reglas permisivas que dan acceso a más filas, deben revisarse
+por separado; instalar esta función no restringe todas las vías de acceso.
+
+## 3. Probar desde la app
+
+1. Inicia sesión y crea una plataforma propia con un nombre que no esté en uso.
+2. Asigna esa plataforma a un juego mediante **Editar juego**.
+3. En **Configuración**, pulsa el lápiz de la plataforma.
+4. Cambia su nombre, fabricante o formato y guarda.
+5. Vuelve a abrir Configuración y el juego. Comprueba que los cambios se conservan
+   y que el juego muestra el nuevo nombre.
+6. Registra una sesión nueva y comprueba que utiliza la plataforma del juego.
+7. Con otra cuenta, verifica que no puedes editar la plataforma de la primera.
+
+Haz la prueba desde la app: una llamada directa en el SQL Editor normalmente
+no lleva la sesión del usuario que utiliza Flutter.
+
+## Si algo falla
+
+| Mensaje o síntoma | Qué hacer |
+| --- | --- |
+| Edición todavía no disponible | Comprueba el proyecto, la existencia de la función y que se ejecutó todo el archivo. |
+| No tienes permiso | Comprueba que la plataforma sea propia, que hayas iniciado sesión y que no haya políticas restrictivas adicionales. |
+| Ya existe un registro con esos datos | Revisa los nombres de las plataformas disponibles. El renombre se bloquea si el nombre nuevo o el anterior resulta ambiguo. |
+| Datos incompletos o no válidos | Nombre, fabricante y formato deben tener entre 2 y 80 caracteres después de quitar espacios de los extremos. |
+| Falta una tabla o columna | Revisa el esquema indicado arriba; el script no crea esas tablas. |
+| Sin conexión | Reintenta cuando vuelva Internet. El formulario conserva los datos escritos. |
+
+Puedes repetir el script completo si sus requisitos siguen cumpliéndose:
+reemplaza la función y las políticas que administra.

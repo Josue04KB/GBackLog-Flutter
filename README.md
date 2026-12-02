@@ -1,143 +1,122 @@
 # GameBacklog
 
-Aplicación Android desarrollada con Flutter para que una persona gestione su
-colección de videojuegos y registre sus sesiones de juego desde la nube.
+GameBacklog es una aplicación Android desarrollada con Flutter para organizar
+una colección de videojuegos y llevar un registro del tiempo jugado. Utiliza
+Supabase para la autenticación, los datos y el almacenamiento de imágenes.
 
-## Problema y usuarios
+## Funcionalidades
 
-La aplicación ayuda a jugadores que quieren saber qué videojuegos tienen,
-en qué plataforma los juegan, cuál es su estado y cuánto tiempo han dedicado
-a cada título. El flujo principal es: crear o iniciar sesión, consultar el
-catálogo personal, agregar un videojuego y registrar una sesión de juego.
+- Registro con nombre de usuario, correo y contraseña.
+- Biblioteca personal con búsqueda por título y filtros por estado.
+- Exploración de un catálogo de juegos para agregarlos a la colección.
+- Edición de juegos, plataformas y pósteres.
+- Registro, edición y eliminación de sesiones con minutos jugados y notas.
+- Consulta del tiempo acumulado y del número de sesiones de cada juego.
+- Perfil de usuario con foto, cambio de contraseña y eliminación de cuenta.
+- Tema claro y oscuro.
 
-## Pantallas principales
+La navegación principal se divide en **Backlog**, **Explorar** y
+**Configuración**. La aplicación requiere conexión a Internet para consultar
+y guardar datos en la nube.
 
-- Registro con usuario, correo y contraseña; inicio de sesión con correo y contraseña.
-- Catálogo personal y exploración del catálogo global.
-- Configuración y consulta de plataformas maestras.
-- Creación y edición de plataformas con un formulario que conserva los datos si falla el guardado.
-  Para habilitar la edición y sincronizar los nombres en los juegos, aplica
-  [el SQL de plataformas](supabase/platform_edit.md) una vez en Supabase.
-- Registro y consulta de sesiones de juego; pulsación prolongada para editar o eliminar.
-- Perfil de usuario, cambio de contraseña y cierre de sesión.
+## Tecnologías
 
-La barra inferior conecta **Backlog** (biblioteca personal), **Explorar**
-(catálogo para agregar juegos) y **Configuración**. La lupa de Mi Colección
-busca por nombre entre los juegos de la biblioteca y se combina con el filtro
-de estado. La búsqueda y los filtros se conservan al cambiar de pestaña.
+- **Flutter y Dart:** interfaz y lógica de la aplicación.
+- **Supabase:** autenticación, base de datos PostgreSQL y Storage.
+- **Provider:** gestión de estado.
+- **GoRouter:** navegación.
+- **Image Picker:** selección de imágenes desde la galería.
+- **Intl:** formato de fechas.
 
-## Modelo de datos
+Las dependencias y sus versiones se encuentran en [pubspec.yaml](pubspec.yaml).
 
-La aplicación usa dos entidades maestras y una entidad transaccional:
+## Requisitos
 
-| Entidad | Propósito | Relación |
-| --- | --- | --- |
-| `videojuegos` | Juegos que forman parte de la colección del usuario. | Un videojuego puede tener muchas sesiones. |
-| `plataformas` | Consolas, PC u otros medios donde se juega. | Una plataforma puede tener muchas sesiones. |
-| `sesiones_juego` | Registro de minutos y notas de una partida. | Guarda `videojuego_id` y `plataforma_id`. |
+- Flutter con una versión de Dart compatible con `^3.13.7`.
+- Android SDK y un dispositivo Android o emulador.
+- Un proyecto de Supabase con el esquema y los permisos de la aplicación configurados.
 
-También se consulta `catalogo_global` para mostrar títulos disponibles antes
-de agregarlos a la colección personal.
+## Configuración de Supabase
 
-## Servicio remoto y seguridad
+En [supabase_config.dart](lib/core/config/supabase_config.dart), configura
+`SupabaseConfig.url` y `SupabaseConfig.anonKey` con la URL y la clave pública
+de tu proyecto.
 
-Supabase proporciona autenticación, base de datos y almacenamiento de
-imágenes. El inicio de sesión, registro y cierre de sesión usan el SDK oficial
-de Supabase. La aplicación no guarda datos de negocio para funcionar sin
-conexión.
+La aplicación utiliza:
 
-Los errores se traducen a mensajes en español desde
-`lib/core/errors/error_messages.dart`: conexión, credenciales, sesión vencida,
-permisos y fallos al guardar. Los errores desconocidos usan un mensaje local
-según la acción; nunca se muestra la respuesta técnica del servidor.
-`AppException` se reserva para validaciones y mensajes redactados por la app.
-Este cambio no requiere modificar Supabase.
+- Autenticación mediante correo y contraseña.
+- Las tablas `videojuegos`, `plataformas`, `sesiones_juego` y `catalogo_global`.
+- La tabla `profiles` y el trigger de registro para crear perfiles de usuario.
+- El bucket público `avatars` para fotos de perfil y pósteres.
+- Las funciones `editar_plataforma` y `delete_user` para editar plataformas
+  y eliminar cuentas, respectivamente.
 
-Antes de una demostración se debe comprobar que las políticas RLS de Supabase
-permitan a cada usuario acceder únicamente a los registros que le corresponden.
-No se deben subir contraseñas, claves de servicio ni cuentas de demostración al
-repositorio.
+Las políticas RLS deben permitir a cada usuario gestionar sus propios datos.
+Consulta las guías de configuración de cada módulo:
 
-Para habilitar la edición y eliminación de sesiones, consulta la
-[guía de permisos de Supabase](supabase/README.md) y el SQL incluido allí.
+- [Registro y perfiles de usuario](supabase/registration.md).
+- [Permisos para editar y eliminar sesiones](supabase/README.md).
+- [Edición de plataformas](supabase/platform_edit.md).
 
-El registro envía el nombre de usuario al trigger de perfiles ya configurado;
-consulta [registro con usuario](supabase/registration.md) para verificarlo.
+Los scripts de la carpeta `supabase/` se aplican manualmente y trabajan sobre
+tablas existentes; no incluyen el esquema completo para crear una base de datos
+desde cero.
 
-## Arquitectura y herramientas
+## Instalación y ejecución
 
-El proyecto se organiza en capas de presentación, dominio y datos:
-
-- Presentación: pantallas Flutter, `ChangeNotifier` y `provider`.
-- Dominio: modelos, contrato `GameRepository` y el caso de uso
-  `RegistrarSesionUseCase`.
-- Datos: implementación del repositorio y servicio remoto de Supabase.
-- Navegación: `go_router` protege las rutas que requieren una sesión válida.
-
-Herramientas principales: Flutter, Dart, Supabase, `provider`, `go_router`,
-`intl` e `image_picker`.
-
-## Carga de datos e imágenes
-
-- La biblioteca y las plataformas se consultan en paralelo; las peticiones
-  simultáneas de la misma lista comparten una sola carga.
-- Crear juegos, plataformas y sesiones actualiza la pantalla con la respuesta
-  confirmada de Supabase. No vuelve a descargar las listas después de guardar.
-- Explorar carga hasta 40 juegos por petición y solicita el siguiente bloque
-  al acercarse al final; permite reintentar sin perder los resultados cargados.
-- La biblioteca, plataformas e historial se recuperan en bloques de hasta 200
-  filas hasta completar el conteo. Así se conserva la búsqueda de toda la
-  colección y el tiempo total, incluso si Supabase limita cada respuesta.
-- Las miniaturas se decodifican según su tamaño en pantalla. Las nuevas fotos
-  de perfil se seleccionan con un máximo de 512 × 512 y los pósteres con un
-  máximo de 1600 × 1600, conservando su proporción.
-- La raíz de la aplicación escucha únicamente los cambios del tema, no los
-  guardados de Configuración. Los datos en memoria se vacían al cambiar de
-  cuenta y se descartan las respuestas de cargas anteriores.
-
-Estas optimizaciones no requieren SQL nuevo. Se mantienen los permisos de
-lectura y escritura existentes. Los archivos ya almacenados en Supabase no se
-eliminan automáticamente; su limpieza requiere comprobar antes sus referencias.
-La reducción de memoria al mostrar imágenes no reduce por sí sola la descarga
-de imágenes antiguas: se sigue descargando su URL original.
-
-Para medir fluidez, memoria y tiempos reales, ejecutar en un teléfono con
-`flutter run --profile` y usar Flutter DevTools. Las pruebas automatizadas
-verifican consultas, paginación, totales y navegación; no son un benchmark.
-
-## Ejecutar el proyecto
-
-1. Instalar Flutter y un emulador o dispositivo Android.
-2. Ejecutar `flutter pub get` desde la raíz del proyecto.
-3. Revisar la configuración de Supabase en
-   `lib/core/config/supabase_config.dart` para usar el proyecto remoto de la
-   demostración.
-4. Ejecutar `flutter run`.
-
-Para generar un APK de depuración:
+Desde la raíz del proyecto, instala las dependencias:
 
 ```bash
-flutter build apk --debug
+flutter pub get
 ```
 
-Para ejecutar las pruebas automatizadas sin depender de una API activa:
+Conecta un dispositivo o inicia un emulador y ejecuta la app:
 
 ```bash
+flutter run
+```
+
+Para evaluar el rendimiento en un teléfono físico:
+
+```bash
+flutter run --profile
+```
+
+## Pruebas
+
+Ejecuta el análisis estático y las pruebas automatizadas:
+
+```bash
+flutter analyze
 flutter test
 ```
 
-## Lista de comprobación para la demostración
+Las pruebas utilizan datos y servicios simulados; no necesitan conectarse al
+proyecto de Supabase ni modifican sus registros.
 
-1. Crear una cuenta o iniciar sesión con una cuenta de demostración.
-2. Consultar videojuegos y plataformas.
-3. Agregar un videojuego a la colección.
-4. Registrar una sesión y comprobar que aparece al volver a consultarla.
-5. Mostrar una validación de formulario o un error de red y su reintento.
-6. Cerrar sesión y comprobar que no se puede volver a una ruta protegida.
+## Compilación para Android
 
-## Entrega
+Para generar un APK en modo release:
 
-Antes de entregar, completar el documento de la segunda etapa con el tema,
-usuarios, pantallas, entidades, relaciones, operaciones, servicio remoto,
-arquitectura, herramientas y evidencias. Agregar allí la URL del repositorio
-del equipo y no inventar enlaces ni credenciales.
+```bash
+flutter build apk --release
+```
+
+El archivo se genera en `build/app/outputs/flutter-apk/app-release.apk`.
+
+La configuración actual utiliza la firma de depuración también en release.
+Para publicar la app, configura una firma de distribución en
+[android/app/build.gradle.kts](android/app/build.gradle.kts).
+
+## Estructura del proyecto
+
+```text
+lib/
+├── core/           # Configuración, navegación y mensajes de error
+├── data/           # Servicios de Supabase y repositorios
+├── domain/         # Modelos, contratos y casos de uso
+└── presentation/   # Pantallas, widgets y gestión de estado
+test/               # Pruebas automatizadas
+supabase/           # Scripts SQL y guías de configuración
+assets/branding/    # Recursos gráficos de la aplicación
+```

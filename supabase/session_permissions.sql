@@ -1,11 +1,17 @@
--- Ejecutar manualmente en el SQL Editor del proyecto.
--- Ajustado a las políticas mostradas por el usuario:
--- ambas tablas tienen user_id, RLS activo y permisos para authenticated.
--- sesiones_juego ya tiene SELECT e INSERT propios; faltan UPDATE y DELETE.
+-- OBJETIVO: permitir editar y eliminar sesiones propias y limitar la edición de juegos.
+-- GUÍA: README.md, apartado "Editar y eliminar sesiones".
+-- REQUISITOS: ambas tablas existen con user_id, RLS activo y permisos de tabla
+-- para authenticated. Deben existir políticas SELECT/INSERT de sesiones propias
+-- independientes de gb_sessions_select_own_game y gb_sessions_insert_own_game.
+-- Debe existir la política UPDATE "Permitir actualizar videojuegos".
+-- USO: copiar TODO el archivo en Supabase > SQL Editor > nueva consulta > Run.
+-- Flutter no lo ejecuta automáticamente. No hace falta repetirlo al compilar.
+-- RESULTADO: ejecutar las consultas de comprobación de README.md y probar la app.
 begin;
 
--- Limpia únicamente las políticas de la versión anterior de este archivo,
--- si se llegaron a aplicar. Conserva las políticas originales del proyecto.
+-- 1. Reemplazar las políticas administradas por este script.
+-- Las dos políticas SELECT/INSERT antiguas se eliminan y NO se recrean aquí.
+-- Se conservan las políticas del proyecto que tengan otros nombres.
 drop policy if exists gb_sessions_select_own_game on public.sesiones_juego;
 drop policy if exists gb_sessions_insert_own_game on public.sesiones_juego;
 drop policy if exists gb_sessions_update_own_game on public.sesiones_juego;
@@ -20,8 +26,8 @@ create policy gb_sessions_delete_own_game
 on public.sesiones_juego for delete to authenticated
 using ((select auth.uid()) = user_id);
 
--- La captura muestra esta política con USING (true) y WITH CHECK (true).
--- Restringe la actualización a los videojuegos del usuario conectado.
+-- 2. Restringir esta política existente a los videojuegos del usuario conectado.
+-- Si el nombre no existe, la transacción falla: revisar la guía antes de adaptar el SQL.
 alter policy "Permitir actualizar videojuegos"
 on public.videojuegos
 to authenticated
