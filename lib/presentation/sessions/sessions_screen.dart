@@ -24,11 +24,13 @@ import 'session_view_model.dart';
 class SessionsScreen extends StatefulWidget {
   final int? filtroVideojuegoId;
   final String? videojuegoTitulo;
+  final bool registrarAlAbrir;
 
   const SessionsScreen({
     super.key,
     this.filtroVideojuegoId,
     this.videojuegoTitulo,
+    this.registrarAlAbrir = false,
   });
 
   @override
@@ -51,6 +53,14 @@ class _SessionsScreenState extends State<SessionsScreen> {
       context.read<SessionViewModel>().cargarSesiones(
         videojuegoId: widget.filtroVideojuegoId,
       );
+      if (widget.registrarAlAbrir) {
+        final juego = context
+            .read<CatalogViewModel>()
+            .videojuegos
+            .where((juego) => juego.id == widget.filtroVideojuegoId)
+            .firstOrNull;
+        if (juego != null) _mostrarDialogoNuevaSesion(juego);
+      }
     });
   }
 

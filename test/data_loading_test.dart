@@ -66,7 +66,11 @@ class _Repository implements GameRepository {
   }
 
   @override
-  Future<CatalogPage> getCatalogoGlobal({int offset = 0, int limit = 40}) {
+  Future<CatalogPage> getCatalogoGlobal({
+    int offset = 0,
+    int limit = 40,
+    String busqueda = '',
+  }) {
     offsets.add(offset);
     return readCatalog!(offset);
   }
@@ -354,6 +358,23 @@ void main() {
     await Future.wait([first, second]);
     expect(sessions.totalMinutos, 60);
   });
+
+  test(
+    'una respuesta lenta de Explorar no reemplaza la búsqueda más reciente',
+    () async {
+      final oldSearch = Completer<CatalogPage>();
+      repo.readCatalog = (_) => oldSearch.future;
+      final previous = catalog.buscarCatalogo('Hades');
+      repo.readCatalog = (_) async =>
+          CatalogPage(juegos: [_catalogGame(9)], hasMore: false);
+      expect(await catalog.buscarCatalogo('Ori'), isTrue);
+      oldSearch.complete(CatalogPage(juegos: [_catalogGame(1)], hasMore: true));
+      expect(await previous, isFalse);
+      expect(catalog.busquedaCatalogo, 'Ori');
+      expect(catalog.catalogoGlobal.single.titulo, 'Catálogo 9');
+      expect(catalog.hasMoreCatalogo, isFalse);
+    },
+  );
 
   test(
     'crear, editar y eliminar actualizan los totales sin nuevas lecturas',

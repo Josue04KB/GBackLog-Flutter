@@ -8,17 +8,19 @@ Supabase para la autenticación, los datos y el almacenamiento de imágenes.
 
 - Registro con nombre de usuario, correo y contraseña.
 - Biblioteca personal con búsqueda por título y filtros por estado.
-- Exploración de un catálogo de juegos para agregarlos a la colección.
+- Acceso directo para registrar una sesión en los juegos en progreso con actividad reciente.
+- Estadísticas por semana, mes y todo el historial, con tiempo jugado y ranking de juegos.
+- Búsqueda por título en el catálogo, con acceso directo a los juegos que ya están en tu colección.
 - Edición de juegos, plataformas y pósteres.
 - Registro, edición y eliminación de sesiones con minutos jugados y notas.
 - Consulta del tiempo acumulado y del número de sesiones de cada juego.
 - Perfil de usuario con foto, cambio de contraseña y eliminación de cuenta.
 - Tema claro y oscuro.
-- Actualización al deslizar hacia abajo en biblioteca, catálogo, sesiones,
-  configuración y perfil, conservando el contenido si falla la conexión.
+- Actualización al deslizar hacia abajo en biblioteca, estadísticas, catálogo,
+  sesiones, configuración y perfil, conservando el contenido si falla la conexión.
 
-La navegación principal se divide en **Backlog**, **Explorar** y
-**Configuración**. La aplicación requiere conexión a Internet para consultar
+La navegación principal se divide en **Backlog**, **Estadísticas**, **Explorar**
+y **Configuración**. La aplicación requiere conexión a Internet para consultar
 y guardar datos en la nube.
 
 ## Tecnologías

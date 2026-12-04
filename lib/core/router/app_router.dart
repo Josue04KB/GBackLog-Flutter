@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 
+import '../../presentation/actividad/estadisticas_screen.dart';
 import '../../presentation/auth/auth_screen.dart';
 import '../../presentation/auth/auth_view_model.dart';
 import '../../presentation/catalog/add_game_catalog_screen.dart';
@@ -54,6 +55,14 @@ class AppRouter {
             StatefulShellBranch(
               routes: [
                 GoRoute(
+                  path: '/estadisticas',
+                  builder: (context, state) => const EstadisticasScreen(),
+                ),
+              ],
+            ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
                   path: '/agregar_catalogo',
                   builder: (context, state) => const AddGameCatalogScreen(),
                 ),
@@ -85,6 +94,7 @@ class AppRouter {
             return SessionsScreen(
               filtroVideojuegoId: juegoId,
               videojuegoTitulo: titulo,
+              registrarAlAbrir: state.extra == true,
             );
           },
         ),

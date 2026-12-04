@@ -204,6 +204,50 @@ void main() {
     },
   );
 
+  test('Explorar envía el título a Supabase como búsqueda literal', () async {
+    respond = (request) {
+      request.response.headers.set('content-range', '0-0/1');
+      return [
+        {'titulo': 'Pokémon (RPG)*'},
+      ];
+    };
+    final results = await repository.getCatalogoGlobal(
+      busqueda: 'pokemon (rpg)*',
+    );
+    expect(results.juegos.single.titulo, 'Pokémon (RPG)*');
+    final filter = requests.single.uri.queryParameters['titulo']!;
+    expect(filter, startsWith('imatch.'));
+    final pattern = RegExp(
+      filter.substring('imatch.'.length),
+      caseSensitive: false,
+    );
+    expect(pattern.hasMatch('Pokémon (RPG)*'), isTrue);
+    expect(pattern.hasMatch('Pokémon (RPG)'), isFalse);
+    expect(pattern.hasMatch('Pokémon RPG*'), isFalse);
+  });
+
+  test(
+    'la actividad consulta solo el historial de la cuenta y omite las notas',
+    () async {
+      respond = (request) {
+        request.response.headers.set('content-range', '0-0/1');
+        return [
+          {
+            'videojuego_id': 7,
+            'minutos_jugados': 60,
+            'fecha': '2026-12-01T19:20:00Z',
+          },
+        ];
+      };
+      final actividad = await repository.getActividad();
+      expect(actividad.single.videojuegoId, 7);
+      expect(actividad.single.minutosJugados, 60);
+      final query = requests.single.uri.queryParameters;
+      expect(query['user_id'], 'eq.test-user');
+      expect(query['select'], 'videojuego_id,minutos_jugados,fecha');
+    },
+  );
+
   test(
     'crear sesión devuelve la fecha e id del servidor sin otra lectura',
     () async {

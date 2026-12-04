@@ -18,7 +18,11 @@ abstract class GameRepository {
   Future<List<Plataforma>> getPlataformas();
 
   Future<List<Videojuego>> getVideojuegos();
-  Future<CatalogPage> getCatalogoGlobal({int offset = 0, int limit = 40});
+  Future<CatalogPage> getCatalogoGlobal({
+    int offset = 0,
+    int limit = 40,
+    String busqueda = '',
+  });
   Future<Videojuego> crearVideojuego({
     required String titulo,
     required String genero,
@@ -36,6 +40,7 @@ abstract class GameRepository {
   Future<void> eliminarVideojuego(int id);
 
   Future<List<SesionJuego>> getSesiones({int? videojuegoId});
+  Future<List<ActividadJuego>> getActividad();
   Future<SesionJuego> registrarSesion({
     required int videojuegoId,
     required int plataformaId,

@@ -100,6 +100,24 @@ class CatalogPage {
     : juegos = List.unmodifiable(juegos);
 }
 
+class ActividadJuego {
+  const ActividadJuego({
+    required this.videojuegoId,
+    required this.minutosJugados,
+    required this.fecha,
+  });
+
+  final int videojuegoId;
+  final int minutosJugados;
+  final DateTime fecha;
+
+  factory ActividadJuego.fromJson(Map<String, dynamic> json) => ActividadJuego(
+    videojuegoId: json['videojuego_id'] as int,
+    minutosJugados: json['minutos_jugados'] as int,
+    fecha: DateTime.parse(json['fecha'] as String).toLocal(),
+  );
+}
+
 class SesionJuego {
   final int id;
   final int videojuegoId;

@@ -8,9 +8,12 @@ import 'package:gamebacklog_cloud/core/router/app_router.dart';
 import 'package:gamebacklog_cloud/domain/models/game_models.dart';
 import 'package:gamebacklog_cloud/domain/repositories/game_repository.dart';
 import 'package:gamebacklog_cloud/domain/use_cases/registrar_sesion_use_case.dart';
+import 'package:gamebacklog_cloud/domain/models/catalog_titles.dart';
+import 'package:gamebacklog_cloud/presentation/actividad/actividad_view_model.dart';
 import 'package:gamebacklog_cloud/presentation/auth/auth_view_model.dart';
 import 'package:gamebacklog_cloud/presentation/catalog/catalog_view_model.dart';
 import 'package:gamebacklog_cloud/presentation/sessions/session_view_model.dart';
+import 'package:gamebacklog_cloud/presentation/sessions/sessions_screen.dart';
 import 'package:gamebacklog_cloud/presentation/settings/settings_view_model.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -25,6 +28,8 @@ class _Repository implements GameRepository {
   int catalogPageSize = 1;
   bool failNextPage = false;
   final catalogOffsets = <int>[];
+  final catalogSearches = <String>[];
+  final actividad = <ActividadJuego>[];
   final games = [
     Videojuego(
       id: 1,
@@ -79,18 +84,57 @@ class _Repository implements GameRepository {
   ];
   @override
   Future<List<SesionJuego>> getSesiones({int? videojuegoId}) async => [];
+
+  @override
+  Future<List<ActividadJuego>> getActividad() async =>
+      List.of(actividad)..sort((a, b) => b.fecha.compareTo(a.fecha));
+
+  @override
+  Future<SesionJuego> registrarSesion({
+    required int videojuegoId,
+    required int plataformaId,
+    required int minutosJugados,
+    required String notas,
+  }) async {
+    final now = DateTime.now();
+    actividad.add(
+      ActividadJuego(
+        videojuegoId: videojuegoId,
+        minutosJugados: minutosJugados,
+        fecha: now,
+      ),
+    );
+    return SesionJuego(
+      id: 123,
+      videojuegoId: videojuegoId,
+      plataformaId: plataformaId,
+      minutosJugados: minutosJugados,
+      notas: notas,
+      fecha: now,
+    );
+  }
+
   @override
   Future<CatalogPage> getCatalogoGlobal({
     int offset = 0,
     int limit = 40,
+    String busqueda = '',
   }) async {
     catalogOffsets.add(offset);
+    catalogSearches.add(busqueda);
     if (failNextPage && offset > 0) throw const SocketException('offline');
     if (pagedCatalog != null) {
-      final end = (offset + catalogPageSize).clamp(0, pagedCatalog!.length);
+      final results = pagedCatalog!
+          .where(
+            (juego) =>
+                normalizarTitulo(juego.titulo)
+                    .contains(normalizarTitulo(busqueda)),
+          )
+          .toList();
+      final end = (offset + catalogPageSize).clamp(0, results.length);
       return CatalogPage(
-        juegos: pagedCatalog!.sublist(offset, end),
-        hasMore: end < pagedCatalog!.length,
+        juegos: results.sublist(offset, end),
+        hasMore: end < results.length,
       );
     }
     return CatalogPage(
@@ -164,7 +208,12 @@ Future<({GoRouter router, AuthViewModel auth})> _start(
   final auth = AuthViewModel(repo);
   final catalog = CatalogViewModel(repo);
   final settings = SettingsViewModel(repo);
-  final sessions = SessionViewModel(repo, RegistrarSesionUseCase(repo));
+  final actividad = ActividadViewModel(repo);
+  final sessions = SessionViewModel(
+    repo,
+    RegistrarSesionUseCase(repo),
+    onSessionChanged: actividad.recargarTrasCambio,
+  );
   settings.toggleTheme(brightness == Brightness.dark);
   final router = AppRouter.createRouter(auth);
   addTearDown(() {
@@ -173,6 +222,7 @@ Future<({GoRouter router, AuthViewModel auth})> _start(
     catalog.dispose();
     settings.dispose();
     sessions.dispose();
+    actividad.dispose();
   });
   await tester.pumpWidget(
     MultiProvider(
@@ -181,6 +231,7 @@ Future<({GoRouter router, AuthViewModel auth})> _start(
         ChangeNotifierProvider.value(value: catalog),
         ChangeNotifierProvider.value(value: settings),
         ChangeNotifierProvider.value(value: sessions),
+        ChangeNotifierProvider.value(value: actividad),
       ],
       child: RepaintBoundary(
         key: _previewKey,
@@ -243,7 +294,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(_search, 'Hades');
       await tester.tap(find.text('En progreso').first);
-      await tester.tap(_tab(1));
+      await tester.tap(_tab(2));
       await tester.pumpAndSettle();
       expect(
         app.router.routeInformationProvider.value.uri.path,
@@ -251,7 +302,7 @@ void main() {
       );
       expect(find.text('Explorar Catálogo'), findsOneWidget);
       expect(find.text('Ori'), findsOneWidget);
-      await tester.tap(_tab(2));
+      await tester.tap(_tab(3));
       await tester.pumpAndSettle();
       expect(find.text('Perfil de Usuario'), findsOneWidget);
       await tester.binding.handlePopRoute();
@@ -281,7 +332,7 @@ void main() {
           ),
       ];
       await _start(tester, repo);
-      await tester.tap(_tab(1));
+      await tester.tap(_tab(2));
       await tester.pumpAndSettle();
       expect(find.text('Catálogo 0'), findsOneWidget);
       repo.failNextPage = true;
@@ -316,7 +367,7 @@ void main() {
         ),
     ];
     await _start(tester, repo);
-    await tester.tap(_tab(1));
+    await tester.tap(_tab(2));
     await tester.pumpAndSettle();
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -900));
     await tester.pumpAndSettle();
@@ -329,7 +380,7 @@ void main() {
   ) async {
     final repo = _Repository();
     final app = await _start(tester, repo);
-    await tester.tap(_tab(1));
+    await tester.tap(_tab(2));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ori'));
     await tester.pumpAndSettle();
@@ -343,6 +394,99 @@ void main() {
     expect(find.text('4 juegos en tu colección'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Continuar jugando abre el formulario y el guardado actualiza Estadísticas',
+    (tester) async {
+      final now = DateTime.now();
+      final repo = _Repository()
+        ..actividad.addAll([
+          ActividadJuego(videojuegoId: 1, minutosJugados: 40, fecha: now),
+          ActividadJuego(
+            videojuegoId: 3,
+            minutosJugados: 180,
+            fecha: DateTime(now.year, now.month - 2),
+          ),
+        ]);
+      final app = await _start(tester, repo);
+      expect(find.text('Continuar jugando'), findsOneWidget);
+      expect(find.byKey(const ValueKey('registrar-reciente-3')), findsNothing);
+      await _preview(tester, 'continuar-jugando');
+      await tester.tap(find.byKey(const ValueKey('registrar-reciente-1')));
+      await tester.pumpAndSettle();
+      expect(find.text('Nueva sesión'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Minutos jugados'),
+        '45',
+      );
+      await tester.enterText(
+        find.byType(TextFormField).last,
+        'Avancé en la historia',
+      );
+      await tester.ensureVisible(find.text('Guardar sesión'));
+      await tester.tap(find.text('Guardar sesión'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sesión registrada'), findsOneWidget);
+      app.router.pop();
+      await tester.pumpAndSettle();
+      await tester.tap(_tab(1));
+      await tester.pumpAndSettle();
+      expect(find.text('1 h 25 min'), findsWidgets);
+      expect(find.text('1 de 3'), findsOneWidget);
+      expect(find.text('Cyberpunk 2077'), findsNothing);
+      await tester.tap(find.text('Todo'));
+      await tester.pumpAndSettle();
+      expect(find.text('4 h 25 min'), findsOneWidget);
+      expect(find.text('Cyberpunk 2077'), findsOneWidget);
+      await _preview(tester, 'estadisticas');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Explorar busca más allá de la primera página y abre un juego propio',
+    (tester) async {
+      final repo = _Repository()
+        ..pagedCatalog = [
+          for (final title in ['Ori', 'Pokémon Émeraude'])
+            JuegoCatalogo(
+              titulo: title,
+              genero: 'RPG',
+              desarrollador: 'Estudio',
+              lanzamiento: '',
+              imagenUrl: '',
+              descripcion: '',
+            ),
+        ];
+      final app = await _start(tester, repo);
+      await tester.tap(_tab(2));
+      await tester.pumpAndSettle();
+      expect(find.text('Pokémon Émeraude'), findsNothing);
+      await tester.tap(find.byTooltip('Buscar en el catálogo'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('explore-search')),
+        'pokemon',
+      );
+      await tester.pump(const Duration(milliseconds: 320));
+      await tester.pumpAndSettle();
+      expect(repo.catalogSearches, ['', 'pokemon']);
+      expect(repo.catalogOffsets, [0, 0]);
+      expect(find.text('En tu colección'), findsOneWidget);
+      await _preview(tester, 'explorar-busqueda');
+      await tester.tap(find.text('Pokémon Émeraude'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<SessionsScreen>(find.byType(SessionsScreen))
+            .filtroVideojuegoId,
+        2,
+      );
+      expect(app.router.canPop(), isTrue);
+      expect(find.text('Agregar al Backlog'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'abrir un juego desde la búsqueda y volver conserva el resultado',
@@ -363,17 +507,22 @@ void main() {
     },
   );
 
-  testWidgets('cerrar sesión quita la navegación y protege las tres rutas', (
+  testWidgets('cerrar sesión quita la navegación y protege las cuatro rutas', (
     tester,
   ) async {
     final app = await _start(tester, _Repository());
-    await tester.tap(_tab(2));
+    await tester.tap(_tab(3));
     await tester.pumpAndSettle();
     await app.auth.signOut();
     await tester.pumpAndSettle();
     expect(app.router.routeInformationProvider.value.uri.path, '/login');
     expect(_tab(0), findsNothing);
-    for (final route in ['/catalogo', '/config', '/agregar_catalogo']) {
+    for (final route in [
+      '/catalogo',
+      '/config',
+      '/agregar_catalogo',
+      '/estadisticas',
+    ]) {
       app.router.go(route);
       await tester.pumpAndSettle();
       expect(app.router.routeInformationProvider.value.uri.path, '/login');
@@ -395,6 +544,7 @@ void main() {
         expect(_tab(0).hitTestable(), findsOneWidget);
         expect(_tab(1).hitTestable(), findsOneWidget);
         expect(_tab(2).hitTestable(), findsOneWidget);
+        expect(_tab(3).hitTestable(), findsOneWidget);
         await tester.tap(find.byTooltip('Buscar en mi colección'));
         await tester.pumpAndSettle();
         await tester.enterText(_search, 'Hades');

@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/errors/app_exception.dart';
 import '../../core/errors/error_messages.dart';
+import '../../domain/models/catalog_titles.dart';
 
 typedef JsonMap = Map<String, dynamic>;
 typedef JsonList = List<JsonMap>;
@@ -155,13 +156,17 @@ class SupabaseRemoteService {
   Future<({JsonList rows, bool hasMore})> fetchCatalogoGlobal({
     int offset = 0,
     int limit = 40,
+    String busqueda = '',
   }) async {
     try {
-      final response = await _client
+      var query = _client
           .from('catalogo_global')
           .select(
             'titulo,genero,desarrollador,lanzamiento,imagen_url,descripcion',
-          )
+          );
+      final patron = patronDeTitulo(busqueda);
+      if (patron.isNotEmpty) query = query.filter('titulo', 'imatch', patron);
+      final response = await query
           .order('titulo', ascending: true)
           .order('imagen_url', ascending: true)
           .range(offset, offset + limit - 1)
@@ -240,6 +245,27 @@ class SupabaseRemoteService {
           error,
           fallback: 'No pudimos actualizar el juego. Inténtalo de nuevo.',
         ),
+      );
+    }
+  }
+
+  Future<JsonList> fetchActividad() async {
+    try {
+      final userId = currentUser?.id;
+      if (userId == null) {
+        throw const AppException('Vuelve a iniciar sesión para continuar.');
+      }
+      return await _fetchAll(
+        _client
+            .from('sesiones_juego')
+            .select('videojuego_id,minutos_jugados,fecha')
+            .eq('user_id', userId)
+            .order('fecha', ascending: false)
+            .order('id', ascending: false),
+      );
+    } catch (error) {
+      throw AppException(
+        userMessage(error, fallback: 'No pudimos actualizar tu actividad.'),
       );
     }
   }

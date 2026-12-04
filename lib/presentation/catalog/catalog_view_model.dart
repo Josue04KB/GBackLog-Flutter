@@ -17,6 +17,8 @@ class CatalogViewModel extends ChangeNotifier {
   List<Plataforma> _plataformas = const [];
   List<JuegoCatalogo> _catalogoGlobal = const [];
   String _filtroEstado = 'Todos';
+  String _busquedaCatalogo = '';
+  int _catalogGeneration = 0;
   Future<bool>? _maestrosRequest;
   Future<bool>? _catalogoRequest;
   Future<bool>? _catalogRefreshRequest;
@@ -37,6 +39,7 @@ class CatalogViewModel extends ChangeNotifier {
   String get filtroEstado => _filtroEstado;
   bool get hasMoreCatalogo => _hasMoreCatalogo;
   bool get loadingMoreCatalogo => _loadingMore;
+  String get busquedaCatalogo => _busquedaCatalogo;
 
   List<Videojuego> get videojuegosFiltrados => _filtroEstado == 'Todos'
       ? _videojuegos
@@ -91,13 +94,30 @@ class CatalogViewModel extends ChangeNotifier {
 
   Future<bool> cargarCatalogoGlobal() => _cargarPaginaCatalogo(reset: true);
 
+  Future<bool> buscarCatalogo(String texto) {
+    final busqueda = texto.trim();
+    if (busqueda == _busquedaCatalogo) {
+      return _catalogoRequest ??
+          Future.value(_catalogoGlobalState != ViewState.error);
+    }
+    _busquedaCatalogo = busqueda;
+    _catalogGeneration++;
+    _catalogoRequest = null;
+    _catalogRefreshRequest = null;
+    _catalogoGlobal = const [];
+    _catalogoGlobalState = ViewState.loading;
+    _hasMoreCatalogo = false;
+    _loadingMore = false;
+    return cargarCatalogoGlobal();
+  }
+
   Future<bool> refrescarCatalogoGlobal() {
     if (_catalogRefreshRequest != null) return _catalogRefreshRequest!;
-    final epoch = _epoch;
+    final generation = _catalogGeneration;
     final request = () async {
       // Si se estaba descargando otra página, terminarla antes de volver al inicio.
       await _catalogoRequest;
-      if (epoch != _epoch) return false;
+      if (generation != _catalogGeneration) return false;
       return cargarCatalogoGlobal();
     }();
     _catalogRefreshRequest = request;
@@ -127,7 +147,7 @@ class CatalogViewModel extends ChangeNotifier {
   }
 
   Future<bool> _obtenerPaginaCatalogo({required bool reset}) async {
-    final epoch = _epoch;
+    final generation = _catalogGeneration;
     final keepContent =
         _catalogoGlobalState == ViewState.success ||
         _catalogoGlobalState == ViewState.empty;
@@ -142,8 +162,9 @@ class CatalogViewModel extends ChangeNotifier {
     try {
       final page = await _repository.getCatalogoGlobal(
         offset: reset ? 0 : _catalogoGlobal.length,
+        busqueda: _busquedaCatalogo,
       );
-      if (epoch != _epoch) return false;
+      if (generation != _catalogGeneration) return false;
       _catalogoGlobal = List.unmodifiable([
         if (!reset) ..._catalogoGlobal,
         ...page.juegos,
@@ -154,7 +175,7 @@ class CatalogViewModel extends ChangeNotifier {
           : ViewState.success;
       return true;
     } catch (error) {
-      if (epoch != _epoch) return false;
+      if (generation != _catalogGeneration) return false;
       _retryCatalogFromStart = reset;
       _catalogoGlobalErrorMessage = userMessage(
         error,
@@ -163,7 +184,7 @@ class CatalogViewModel extends ChangeNotifier {
       if (reset && !keepContent) _catalogoGlobalState = ViewState.error;
       return false;
     } finally {
-      if (epoch == _epoch) {
+      if (generation == _catalogGeneration) {
         _loadingMore = false;
         notifyListeners();
       }
@@ -321,6 +342,8 @@ class CatalogViewModel extends ChangeNotifier {
   }
 
   void reset() {
+    _catalogGeneration++;
+    _busquedaCatalogo = '';
     _retryCatalogFromStart = false;
     _epoch++;
     _revision++;
@@ -344,6 +367,7 @@ class CatalogViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _epoch++;
+    _catalogGeneration++;
     super.dispose();
   }
 }

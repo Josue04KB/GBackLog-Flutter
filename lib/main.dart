@@ -9,6 +9,7 @@ import 'data/repositories/game_repository_impl.dart';
 import 'data/services/supabase_remote_service.dart';
 import 'domain/repositories/game_repository.dart';
 import 'domain/use_cases/registrar_sesion_use_case.dart';
+import 'presentation/actividad/actividad_view_model.dart';
 import 'presentation/auth/auth_view_model.dart';
 import 'presentation/catalog/catalog_view_model.dart';
 import 'presentation/sessions/session_view_model.dart';
@@ -54,10 +55,14 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider<SettingsViewModel>(
           create: (ctx) => SettingsViewModel(ctx.read<GameRepository>()),
         ),
+        ChangeNotifierProvider<ActividadViewModel>(
+          create: (ctx) => ActividadViewModel(ctx.read<GameRepository>()),
+        ),
         ChangeNotifierProvider<SessionViewModel>(
           create: (ctx) => SessionViewModel(
             ctx.read<GameRepository>(),
             ctx.read<RegistrarSesionUseCase>(),
+            onSessionChanged: ctx.read<ActividadViewModel>().recargarTrasCambio,
           ),
         ),
       ],
@@ -78,6 +83,7 @@ class _AppRootViewState extends State<_AppRootView> {
   late final AuthViewModel _authVm;
   late final CatalogViewModel _catalogVm;
   late final SessionViewModel _sessionVm;
+  late final ActividadViewModel _actividadVm;
   String? _userId;
   final _lightTheme = ThemeData(
     colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
@@ -100,6 +106,7 @@ class _AppRootViewState extends State<_AppRootView> {
     _authVm = context.read<AuthViewModel>();
     _catalogVm = context.read<CatalogViewModel>();
     _sessionVm = context.read<SessionViewModel>();
+    _actividadVm = context.read<ActividadViewModel>();
     _userId = _authVm.userId;
     _authVm.addListener(_onAuthChanged);
     _router = AppRouter.createRouter(_authVm);
@@ -111,6 +118,7 @@ class _AppRootViewState extends State<_AppRootView> {
     _userId = userId;
     _catalogVm.reset();
     _sessionVm.reset();
+    _actividadVm.reset();
   }
 
   @override

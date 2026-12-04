@@ -11,6 +11,7 @@ class MainNavigationShell extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     const destinations = [
       (label: 'Backlog', icon: Icons.sports_esports_outlined),
+      (label: 'Estadísticas', icon: Icons.bar_chart_rounded),
       (label: 'Explorar', icon: Icons.explore_outlined),
       (label: 'Configuración', icon: Icons.settings_outlined),
     ];
@@ -81,15 +82,18 @@ class MainNavigationShell extends StatelessWidget {
                                       size: 26,
                                     ),
                                     const SizedBox(height: 4),
-                                    Text(
-                                      destination.label,
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        color: color,
-                                        fontSize: 12,
-                                        fontWeight: selected
-                                            ? FontWeight.w700
-                                            : FontWeight.w500,
+                                    FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        destination.label,
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          color: color,
+                                          fontSize: 12,
+                                          fontWeight: selected
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                        ),
                                       ),
                                     ),
                                   ],

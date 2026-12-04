@@ -10,7 +10,13 @@ import '../widgets/ui_state.dart';
 class SessionViewModel extends ChangeNotifier {
   final GameRepository _repository;
   final RegistrarSesionUseCase _registrarSesionUseCase;
-  SessionViewModel(this._repository, this._registrarSesionUseCase);
+  SessionViewModel(
+    this._repository,
+    this._registrarSesionUseCase, {
+    this.onSessionChanged,
+  });
+
+  final VoidCallback? onSessionChanged;
 
   ViewState _state = ViewState.loading;
   String? _errorMessage;
@@ -143,6 +149,7 @@ class SessionViewModel extends ChangeNotifier {
         _loadGeneration++;
         _setSesiones(sesiones);
       }
+      onSessionChanged?.call();
       return true;
     } catch (error) {
       if (epoch == _epoch && view == _viewGeneration) {

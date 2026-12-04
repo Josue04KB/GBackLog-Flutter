@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import 'package:gamebacklog_cloud/domain/models/game_models.dart';
 import 'package:gamebacklog_cloud/domain/repositories/game_repository.dart';
 import 'package:gamebacklog_cloud/domain/use_cases/registrar_sesion_use_case.dart';
+import 'package:gamebacklog_cloud/presentation/actividad/actividad_view_model.dart';
 import 'package:gamebacklog_cloud/presentation/auth/auth_view_model.dart';
 import 'package:gamebacklog_cloud/presentation/catalog/catalog_view_model.dart';
 import 'package:gamebacklog_cloud/presentation/catalog/catalog_screen.dart';
@@ -124,6 +125,7 @@ class _Repository implements GameRepository {
   Future<CatalogPage> getCatalogoGlobal({
     int offset = 0,
     int limit = 40,
+    String busqueda = '',
   }) async {
     offsets.add(offset);
     await wait();
@@ -145,6 +147,9 @@ class _Repository implements GameRepository {
   }
 
   @override
+  Future<List<ActividadJuego>> getActividad() async => [];
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -160,6 +165,7 @@ Future<CatalogViewModel> _start(
   addTearDown(tester.view.resetDevicePixelRatio);
   final catalog = CatalogViewModel(repo);
   final sessions = SessionViewModel(repo, RegistrarSesionUseCase(repo));
+  final actividad = ActividadViewModel(repo);
   final settings = SettingsViewModel(repo)..toggleTheme(dark);
   final auth = AuthViewModel(repo);
   await catalog.cargarMaestros();
@@ -167,6 +173,7 @@ Future<CatalogViewModel> _start(
   addTearDown(sessions.dispose);
   addTearDown(settings.dispose);
   addTearDown(auth.dispose);
+  addTearDown(actividad.dispose);
   await tester.pumpWidget(
     MultiProvider(
       providers: [
@@ -174,6 +181,7 @@ Future<CatalogViewModel> _start(
         ChangeNotifierProvider.value(value: sessions),
         ChangeNotifierProvider.value(value: settings),
         ChangeNotifierProvider.value(value: auth),
+        ChangeNotifierProvider.value(value: actividad),
       ],
       child: MaterialApp(
         theme: ThemeData(brightness: dark ? Brightness.dark : Brightness.light),

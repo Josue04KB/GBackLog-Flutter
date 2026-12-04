@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -11,6 +12,8 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../domain/models/game_models.dart';
+import '../../domain/models/catalog_titles.dart';
+import '../sessions/session_navigation.dart';
 import '../widgets/ui_state.dart';
 import 'catalog_view_model.dart';
 
@@ -22,13 +25,54 @@ class AddGameCatalogScreen extends StatefulWidget {
 }
 
 class _AddGameCatalogScreenState extends State<AddGameCatalogScreen> {
+  final _searchController = TextEditingController();
+  Timer? _searchTimer;
+  bool _searchOpen = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        context.read<CatalogViewModel>().cargarCatalogoGlobal();
+        final catalogo = context.read<CatalogViewModel>();
+        catalogo.cargarCatalogoGlobal();
+        if (catalogo.state == ViewState.loading ||
+            catalogo.state == ViewState.error) {
+          catalogo.cargarMaestros();
+        }
       }
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchTimer?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _toggleSearch() {
+    setState(() => _searchOpen = !_searchOpen);
+    if (!_searchOpen) {
+      FocusScope.of(context).unfocus();
+      _clearSearch();
+    }
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    _searchChanged('', immediate: true);
+  }
+
+  void _searchChanged(String value, {bool immediate = false}) {
+    _searchTimer?.cancel();
+    setState(() {});
+    if (immediate || value.trim().isEmpty) {
+      context.read<CatalogViewModel>().buscarCatalogo(value);
+      return;
+    }
+    _searchTimer = Timer(const Duration(milliseconds: 300), () {
+      if (mounted) context.read<CatalogViewModel>().buscarCatalogo(value);
     });
   }
 
@@ -38,6 +82,8 @@ class _AddGameCatalogScreenState extends State<AddGameCatalogScreen> {
     final bgColor = isDark ? const Color(0xFF0D0C14) : Colors.grey.shade100;
     final textColor = isDark ? Colors.white : Colors.black87;
     final catalogVm = context.watch<CatalogViewModel>();
+    final waitingForSearch =
+        _searchController.text.trim() != catalogVm.busquedaCatalogo;
 
     return Scaffold(
       backgroundColor: bgColor,
@@ -46,15 +92,77 @@ class _AddGameCatalogScreenState extends State<AddGameCatalogScreen> {
         backgroundColor: isDark ? const Color(0xFF171622) : Colors.white,
         title: Text('Explorar Catálogo', style: TextStyle(color: textColor)),
         iconTheme: IconThemeData(color: textColor),
+        actions: [
+          IconButton(
+            tooltip: _searchOpen
+                ? 'Cerrar búsqueda del catálogo'
+                : 'Buscar en el catálogo',
+            icon: Icon(
+              _searchOpen ? Icons.close_rounded : Icons.search_rounded,
+            ),
+            onPressed: _toggleSearch,
+          ),
+          const SizedBox(width: 6),
+        ],
       ),
-      body: AppRefresh(
-        onRefresh: () async {
-          final ok = await catalogVm.refrescarCatalogoGlobal();
-          if (!ok && catalogVm.catalogoGlobalErrorMessage != null) {
-            throw AppException(catalogVm.catalogoGlobalErrorMessage!);
-          }
-        },
-        child: _buildCatalogBody(catalogVm, isDark, textColor),
+      body: Column(
+        children: [
+          if (_searchOpen)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: TextField(
+                key: const ValueKey('explore-search'),
+                controller: _searchController,
+                autofocus: true,
+                maxLength: 100,
+                textInputAction: TextInputAction.search,
+                onChanged: _searchChanged,
+                onSubmitted: (value) {
+                  _searchChanged(value, immediate: true);
+                  FocusScope.of(context).unfocus();
+                },
+                decoration: InputDecoration(
+                  hintText: 'Buscar por título',
+                  counterText: '',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: _searchController.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Limpiar búsqueda del catálogo',
+                          onPressed: _clearSearch,
+                          icon: const Icon(Icons.clear_rounded),
+                        ),
+                  filled: true,
+                  fillColor: isDark ? const Color(0xFF181624) : Colors.white,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+              ),
+            ),
+          Expanded(
+            child: AppRefresh(
+              onRefresh: () async {
+                if (waitingForSearch) return;
+                final results = await Future.wait([
+                  catalogVm.refrescarCatalogoGlobal(),
+                  catalogVm.cargarMaestros(),
+                ]);
+                final error = !results.first
+                    ? catalogVm.catalogoGlobalErrorMessage
+                    : !results.last
+                    ? catalogVm.errorMessage
+                    : null;
+                if (error != null) throw AppException(error);
+              },
+              child: waitingForSearch
+                  ? const RefreshPlaceholder(
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  : _buildCatalogBody(catalogVm, isDark, textColor),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -104,13 +212,21 @@ class _AddGameCatalogScreenState extends State<AddGameCatalogScreen> {
         return RefreshPlaceholder(
           child: Center(
             child: Text(
-              'No hay juegos disponibles en el catálogo.',
+              catalogVm.busquedaCatalogo.isEmpty
+                  ? 'No hay juegos disponibles en el catálogo.'
+                  : 'No encontramos juegos con ese título.',
+              textAlign: TextAlign.center,
               style: TextStyle(color: isDark ? Colors.white60 : Colors.black54),
             ),
           ),
         );
       case ViewState.success:
         final juegos = catalogVm.catalogoGlobal;
+        final busqueda = catalogVm.busquedaCatalogo;
+        final propios = <String, Videojuego>{};
+        for (final propio in catalogVm.videojuegos) {
+          propios.putIfAbsent(normalizarTitulo(propio.titulo), () => propio);
+        }
         return NotificationListener<ScrollUpdateNotification>(
           onNotification: (notification) {
             if (notification.metrics.extentAfter < 400 &&
@@ -119,7 +235,9 @@ class _AddGameCatalogScreenState extends State<AddGameCatalogScreen> {
                 !catalogVm.loadingMoreCatalogo &&
                 catalogVm.catalogoGlobalErrorMessage == null) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted && catalogVm.catalogoGlobalErrorMessage == null) {
+                if (mounted &&
+                    busqueda == catalogVm.busquedaCatalogo &&
+                    catalogVm.catalogoGlobalErrorMessage == null) {
                   catalogVm.cargarMasCatalogo();
                 }
               });
@@ -127,7 +245,9 @@ class _AddGameCatalogScreenState extends State<AddGameCatalogScreen> {
             return false;
           },
           child: CustomScrollView(
+            key: ValueKey(busqueda),
             physics: AppRefresh.physics,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             slivers: [
               SliverPadding(
                 padding: const EdgeInsets.all(16),
@@ -141,9 +261,16 @@ class _AddGameCatalogScreenState extends State<AddGameCatalogScreen> {
                   itemCount: juegos.length,
                   itemBuilder: (context, index) {
                     final juego = juegos[index];
+                    final propio = propios[normalizarTitulo(juego.titulo)];
                     return GestureDetector(
-                      onTap: () =>
-                          _mostrarHojaDetalleJuego(context, juego, isDark),
+                      onTap: () {
+                        if (propio != null) {
+                          abrirSesiones(context, propio);
+                        } else {
+                          FocusScope.of(context).unfocus();
+                          _mostrarHojaDetalleJuego(context, juego, isDark);
+                        }
+                      },
                       child: Container(
                         decoration: BoxDecoration(
                           color: isDark
@@ -202,7 +329,11 @@ class _AddGameCatalogScreenState extends State<AddGameCatalogScreen> {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    juego.genero,
+                                    propio == null
+                                        ? juego.genero
+                                        : 'En tu colección',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       color: Color(0xFF7C5CFF),
                                       fontSize: 12,

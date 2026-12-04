@@ -9,7 +9,11 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../domain/models/game_models.dart';
+import '../../domain/models/catalog_titles.dart';
+import '../actividad/actividad_view_model.dart';
+import '../actividad/continuar_jugando.dart';
 import '../auth/auth_view_model.dart';
+import '../sessions/session_navigation.dart';
 import '../widgets/ui_state.dart';
 import 'catalog_view_model.dart';
 
@@ -23,22 +27,6 @@ class CatalogScreen extends StatefulWidget {
 class _CatalogScreenState extends State<CatalogScreen> {
   final _searchController = TextEditingController();
   bool _searchOpen = false;
-
-  String _normalize(String value) {
-    var normalized = value.trim().toLowerCase();
-    const accents = {
-      'á': 'a',
-      'é': 'e',
-      'í': 'i',
-      'ó': 'o',
-      'ú': 'u',
-      'ü': 'u',
-    };
-    for (final entry in accents.entries) {
-      normalized = normalized.replaceAll(entry.key, entry.value);
-    }
-    return normalized;
-  }
 
   void _toggleSearch() {
     setState(() {
@@ -69,6 +57,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.read<CatalogViewModel>().cargarMaestros();
+      context.read<ActividadViewModel>().cargar();
     });
   }
 
@@ -287,10 +276,17 @@ class _CatalogScreenState extends State<CatalogScreen> {
             Expanded(
               child: AppRefresh(
                 onRefresh: () async {
-                  final ok = await catalogVm.cargarMaestros();
-                  if (!ok && catalogVm.errorMessage != null) {
-                    throw AppException(catalogVm.errorMessage!);
-                  }
+                  final actividad = context.read<ActividadViewModel>();
+                  final results = await Future.wait([
+                    catalogVm.cargarMaestros(),
+                    actividad.cargar(actualizar: true),
+                  ]);
+                  final error = !results.first
+                      ? catalogVm.errorMessage
+                      : !results.last
+                      ? actividad.error
+                      : null;
+                  if (error != null) throw AppException(error);
                 },
                 child: _buildBody(catalogVm, isDark, textColor),
               ),
@@ -366,9 +362,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
         );
 
       case ViewState.success:
-        final query = _normalize(_searchController.text);
+        final query = normalizarTitulo(_searchController.text);
         final lista = vm.videojuegosFiltrados
-            .where((juego) => _normalize(juego.titulo).contains(query))
+            .where((juego) => normalizarTitulo(juego.titulo).contains(query))
             .toList();
         if (lista.isEmpty) {
           return RefreshPlaceholder(
@@ -390,19 +386,28 @@ class _CatalogScreenState extends State<CatalogScreen> {
         return LayoutBuilder(
           builder: (context, constraints) {
             final crossAxisCount = constraints.maxWidth > 700 ? 4 : 2;
-            return GridView.builder(
+            return CustomScrollView(
               physics: AppRefresh.physics,
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: crossAxisCount,
-                crossAxisSpacing: 14,
-                mainAxisSpacing: 14,
-                childAspectRatio: 0.78,
-              ),
-              itemCount: lista.length,
-              itemBuilder: (context, index) {
-                return _buildGameCard(lista[index], isDark);
-              },
+              slivers: [
+                if (!_searchOpen && vm.filtroEstado == 'Todos')
+                  SliverToBoxAdapter(
+                    child: ContinuarJugando(juegos: vm.videojuegos),
+                  ),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                  sliver: SliverGrid.builder(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: crossAxisCount,
+                      crossAxisSpacing: 14,
+                      mainAxisSpacing: 14,
+                      childAspectRatio: 0.78,
+                    ),
+                    itemCount: lista.length,
+                    itemBuilder: (_, index) =>
+                        _buildGameCard(lista[index], isDark),
+                  ),
+                ),
+              ],
             );
           },
         );
@@ -416,11 +421,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     final statusColor = _colorPorEstado(juego.estado);
 
     return GestureDetector(
-      onTap: () {
-        final encodedTitle = Uri.encodeComponent(juego.titulo);
-        final idJuego = juego.id;
-        context.push('/sesiones?juegoId=$idJuego&titulo=$encodedTitle');
-      },
+      onTap: () => abrirSesiones(context, juego),
       child: Container(
         decoration: BoxDecoration(
           color: isDark ? const Color(0xFF181624) : Colors.white,

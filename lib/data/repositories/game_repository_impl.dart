@@ -107,10 +107,12 @@ class GameRepositoryImpl implements GameRepository {
   Future<CatalogPage> getCatalogoGlobal({
     int offset = 0,
     int limit = 40,
+    String busqueda = '',
   }) async {
     final page = await _remoteService.fetchCatalogoGlobal(
       offset: offset,
       limit: limit,
+      busqueda: busqueda,
     );
     return CatalogPage(
       juegos: page.rows.map(JuegoCatalogo.fromJson).toList(),
@@ -163,6 +165,12 @@ class GameRepositoryImpl implements GameRepository {
   @override
   Future<void> eliminarVideojuego(int id) async {
     await _remoteService.deleteVideojuego(id);
+  }
+
+  @override
+  Future<List<ActividadJuego>> getActividad() async {
+    final rows = await _remoteService.fetchActividad();
+    return rows.map(ActividadJuego.fromJson).toList();
   }
 
   @override
