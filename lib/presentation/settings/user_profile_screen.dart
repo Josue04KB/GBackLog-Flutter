@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_refresh.dart';
+
 import '../widgets/app_network_image.dart';
 
 import 'package:go_router/go_router.dart';
@@ -225,203 +227,215 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 600),
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-                children: [
-                  Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: dark
-                            ? [
-                                const Color(0xFF30234F),
-                                const Color(0xFF1B182A),
-                                surface,
-                              ]
-                            : [
-                                const Color(0xFFEDE5FF),
-                                const Color(0xFFF7F3FF),
-                                Colors.white,
-                              ],
+              child: AppRefresh(
+                onRefresh: () async {
+                  if (settings.isLoading || _changingPhoto) return;
+                  try {
+                    await settings.refrescarPerfil();
+                  } finally {
+                    if (mounted) auth.notifyProfileChanged();
+                  }
+                },
+                child: ListView(
+                  physics: AppRefresh.physics,
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+                  children: [
+                    Container(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: dark
+                              ? [
+                                  const Color(0xFF30234F),
+                                  const Color(0xFF1B182A),
+                                  surface,
+                                ]
+                              : [
+                                  const Color(0xFFEDE5FF),
+                                  const Color(0xFFF7F3FF),
+                                  Colors.white,
+                                ],
+                        ),
+                        borderRadius: BorderRadius.circular(28),
+                        border: Border.all(color: border),
                       ),
-                      borderRadius: BorderRadius.circular(28),
-                      border: Border.all(color: border),
-                    ),
-                    padding: const EdgeInsets.fromLTRB(24, 22, 24, 24),
-                    child: Column(
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.sports_esports_outlined,
-                              color: highlight,
-                              size: 18,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              'GAMEBACKLOG',
-                              style: TextStyle(
+                      padding: const EdgeInsets.fromLTRB(24, 22, 24, 24),
+                      child: Column(
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.sports_esports_outlined,
                                 color: highlight,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 2,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'GAMEBACKLOG',
+                                style: TextStyle(
+                                  color: highlight,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 2,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 22),
+                          Container(
+                            padding: const EdgeInsets.all(5),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: highlight.withValues(alpha: 0.5),
+                                width: 2,
                               ),
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 22),
-                        Container(
-                          padding: const EdgeInsets.all(5),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: highlight.withValues(alpha: 0.5),
-                              width: 2,
-                            ),
-                          ),
-                          child: ClipOval(
-                            child: SizedBox(
-                              width: 96,
-                              height: 96,
-                              child: _changingPhoto
-                                  ? ColoredBox(
-                                      color: surface,
-                                      child: const Center(
-                                        child: SizedBox(
-                                          width: 28,
-                                          height: 28,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 3,
+                            child: ClipOval(
+                              child: SizedBox(
+                                width: 96,
+                                height: 96,
+                                child: _changingPhoto
+                                    ? ColoredBox(
+                                        color: surface,
+                                        child: const Center(
+                                          child: SizedBox(
+                                            width: 28,
+                                            height: 28,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 3,
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                    )
-                                  : avatar != null && avatar.isNotEmpty
-                                  ? AppNetworkImage(
-                                      avatar,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, _, _) =>
-                                          _avatarFallback(),
-                                    )
-                                  : _avatarFallback(),
+                                      )
+                                    : avatar != null && avatar.isNotEmpty
+                                    ? AppNetworkImage(
+                                        avatar,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, _, _) =>
+                                            _avatarFallback(),
+                                      )
+                                    : _avatarFallback(),
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 18),
-                        Text(
-                          settings.username ?? 'Mi cuenta',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: foreground,
-                            fontSize: 26,
-                            fontWeight: FontWeight.bold,
-                            height: 1.2,
-                          ),
-                        ),
-                        const SizedBox(height: 7),
-                        Text(
-                          settings.userEmail ?? 'Correo no disponible',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: secondary,
-                            fontSize: 14,
-                            height: 1.4,
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        OutlinedButton.icon(
-                          onPressed: busy ? null : _cambiarFotoPerfil,
-                          icon: const Icon(
-                            Icons.add_a_photo_outlined,
-                            size: 18,
-                          ),
-                          label: Text(
-                            _changingPhoto
-                                ? 'Actualizando foto…'
-                                : 'Cambiar foto',
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: highlight,
-                            side: BorderSide(
-                              color: highlight.withValues(alpha: 0.35),
-                            ),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                              vertical: 12,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
+                          const SizedBox(height: 18),
+                          Text(
+                            settings.username ?? 'Mi cuenta',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: foreground,
+                              fontSize: 26,
+                              fontWeight: FontWeight.bold,
+                              height: 1.2,
                             ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 7),
+                          Text(
+                            settings.userEmail ?? 'Correo no disponible',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: secondary,
+                              fontSize: 14,
+                              height: 1.4,
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          OutlinedButton.icon(
+                            onPressed: busy ? null : _cambiarFotoPerfil,
+                            icon: const Icon(
+                              Icons.add_a_photo_outlined,
+                              size: 18,
+                            ),
+                            label: Text(
+                              _changingPhoto
+                                  ? 'Actualizando foto…'
+                                  : 'Cambiar foto',
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: highlight,
+                              side: BorderSide(
+                                color: highlight.withValues(alpha: 0.35),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 12,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  section('SEGURIDAD'),
-                  action(
-                    title: 'Cambiar contraseña',
-                    subtitle: 'Actualiza tu clave de acceso.',
-                    icon: Icons.lock_outline_rounded,
-                    onTap: () => _showAction(
+                    section('SEGURIDAD'),
+                    action(
                       title: 'Cambiar contraseña',
-                      description:
-                          'Elige una nueva clave para proteger tu cuenta.',
-                      confirmLabel: 'Guardar contraseña',
-                      icon: Icons.lock_reset_rounded,
-                      password: true,
-                      onConfirm: (value) async {
-                        final ok = await settings.cambiarContrasena(value);
-                        return ok
-                            ? null
-                            : settings.errorMessage ??
-                                  'No pudimos cambiar la contraseña.';
-                      },
+                      subtitle: 'Actualiza tu clave de acceso.',
+                      icon: Icons.lock_outline_rounded,
+                      onTap: () => _showAction(
+                        title: 'Cambiar contraseña',
+                        description:
+                            'Elige una nueva clave para proteger tu cuenta.',
+                        confirmLabel: 'Guardar contraseña',
+                        icon: Icons.lock_reset_rounded,
+                        password: true,
+                        onConfirm: (value) async {
+                          final ok = await settings.cambiarContrasena(value);
+                          return ok
+                              ? null
+                              : settings.errorMessage ??
+                                    'No pudimos cambiar la contraseña.';
+                        },
+                      ),
                     ),
-                  ),
-                  section('TU SESIÓN'),
-                  action(
-                    title: 'Cerrar sesión',
-                    subtitle: 'Podrás volver a entrar cuando quieras.',
-                    icon: Icons.logout_rounded,
-                    onTap: () => _showAction(
-                      title: '¿Cerrar sesión?',
-                      description: 'Tendrás que iniciar sesión de nuevo para ver tu colección.',
-                      confirmLabel: 'Sí, salir',
+                    section('TU SESIÓN'),
+                    action(
+                      title: 'Cerrar sesión',
+                      subtitle: 'Podrás volver a entrar cuando quieras.',
                       icon: Icons.logout_rounded,
-                      leavesAccount: true,
-                      onConfirm: (_) async {
-                        final ok = await auth.signOut();
-                        return ok
-                            ? null
-                            : auth.errorMessage ?? 'No pudimos cerrar sesión.';
-                      },
+                      onTap: () => _showAction(
+                        title: '¿Cerrar sesión?',
+                        description: 'Tendrás que iniciar sesión de nuevo para ver tu colección.',
+                        confirmLabel: 'Sí, salir',
+                        icon: Icons.logout_rounded,
+                        leavesAccount: true,
+                        onConfirm: (_) async {
+                          final ok = await auth.signOut();
+                          return ok
+                              ? null
+                              : auth.errorMessage ??
+                                    'No pudimos cerrar sesión.';
+                        },
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 28),
-                  action(
-                    title: 'Eliminar cuenta',
-                    subtitle: 'Borra permanentemente tu cuenta y tus datos.',
-                    icon: Icons.delete_outline_rounded,
-                    dangerAction: true,
-                    onTap: () => _showAction(
-                      title: '¿Eliminar cuenta?',
-                      description: 'Se eliminarán permanentemente tu perfil, tus videojuegos, tus sesiones registradas y tus plataformas personalizadas. Esta acción no se puede deshacer.',
-                      confirmLabel: 'Sí, eliminar cuenta',
-                      icon: Icons.delete_forever_outlined,
-                      destructive: true,
-                      leavesAccount: true,
-                      onConfirm: (_) async {
-                        final ok = await settings.eliminarCuenta();
-                        return ok
-                            ? null
-                            : settings.errorMessage ??
-                                  'No pudimos eliminar la cuenta.';
-                      },
+                    const SizedBox(height: 28),
+                    action(
+                      title: 'Eliminar cuenta',
+                      subtitle: 'Borra permanentemente tu cuenta y tus datos.',
+                      icon: Icons.delete_outline_rounded,
+                      dangerAction: true,
+                      onTap: () => _showAction(
+                        title: '¿Eliminar cuenta?',
+                        description: 'Se eliminarán permanentemente tu perfil, tus videojuegos, tus sesiones registradas y tus plataformas personalizadas. Esta acción no se puede deshacer.',
+                        confirmLabel: 'Sí, eliminar cuenta',
+                        icon: Icons.delete_forever_outlined,
+                        destructive: true,
+                        leavesAccount: true,
+                        onConfirm: (_) async {
+                          final ok = await settings.eliminarCuenta();
+                          return ok
+                              ? null
+                              : settings.errorMessage ??
+                                    'No pudimos eliminar la cuenta.';
+                        },
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

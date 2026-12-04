@@ -14,6 +14,8 @@ Supabase para la autenticación, los datos y el almacenamiento de imágenes.
 - Consulta del tiempo acumulado y del número de sesiones de cada juego.
 - Perfil de usuario con foto, cambio de contraseña y eliminación de cuenta.
 - Tema claro y oscuro.
+- Actualización al deslizar hacia abajo en biblioteca, catálogo, sesiones,
+  configuración y perfil, conservando el contenido si falla la conexión.
 
 La navegación principal se divide en **Backlog**, **Explorar** y
 **Configuración**. La aplicación requiere conexión a Internet para consultar

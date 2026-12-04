@@ -2,6 +2,9 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
+import '../widgets/app_refresh.dart';
+import '../../core/errors/app_exception.dart';
+
 import '../widgets/app_network_image.dart';
 
 import 'package:go_router/go_router.dart';
@@ -44,7 +47,15 @@ class _AddGameCatalogScreenState extends State<AddGameCatalogScreen> {
         title: Text('Explorar Catálogo', style: TextStyle(color: textColor)),
         iconTheme: IconThemeData(color: textColor),
       ),
-      body: _buildCatalogBody(catalogVm, isDark, textColor),
+      body: AppRefresh(
+        onRefresh: () async {
+          final ok = await catalogVm.refrescarCatalogoGlobal();
+          if (!ok && catalogVm.catalogoGlobalErrorMessage != null) {
+            throw AppException(catalogVm.catalogoGlobalErrorMessage!);
+          }
+        },
+        child: _buildCatalogBody(catalogVm, isDark, textColor),
+      ),
     );
   }
 
@@ -55,41 +66,47 @@ class _AddGameCatalogScreenState extends State<AddGameCatalogScreen> {
   ) {
     switch (catalogVm.catalogoGlobalState) {
       case ViewState.loading:
-        return const Center(
-          child: CircularProgressIndicator(color: Color(0xFF7C5CFF)),
+        return RefreshPlaceholder(
+          child: const Center(
+            child: CircularProgressIndicator(color: Color(0xFF7C5CFF)),
+          ),
         );
       case ViewState.error:
-        return Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.wifi_off, size: 56, color: Colors.redAccent),
-                const SizedBox(height: 16),
-                Text(
-                  catalogVm.catalogoGlobalErrorMessage ??
-                      'No se pudo cargar el catálogo de la nube.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: isDark ? Colors.white60 : Colors.black54,
+        return RefreshPlaceholder(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.wifi_off, size: 56, color: Colors.redAccent),
+                  const SizedBox(height: 16),
+                  Text(
+                    catalogVm.catalogoGlobalErrorMessage ??
+                        'No se pudo cargar el catálogo de la nube.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: isDark ? Colors.white60 : Colors.black54,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                ElevatedButton.icon(
-                  onPressed: () => catalogVm.cargarCatalogoGlobal(),
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Reintentar'),
-                ),
-              ],
+                  const SizedBox(height: 16),
+                  ElevatedButton.icon(
+                    onPressed: () => catalogVm.cargarCatalogoGlobal(),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Reintentar'),
+                  ),
+                ],
+              ),
             ),
           ),
         );
       case ViewState.empty:
-        return Center(
-          child: Text(
-            'No hay juegos disponibles en el catálogo.',
-            style: TextStyle(color: isDark ? Colors.white60 : Colors.black54),
+        return RefreshPlaceholder(
+          child: Center(
+            child: Text(
+              'No hay juegos disponibles en el catálogo.',
+              style: TextStyle(color: isDark ? Colors.white60 : Colors.black54),
+            ),
           ),
         );
       case ViewState.success:
@@ -97,6 +114,7 @@ class _AddGameCatalogScreenState extends State<AddGameCatalogScreen> {
         return NotificationListener<ScrollUpdateNotification>(
           onNotification: (notification) {
             if (notification.metrics.extentAfter < 400 &&
+                notification.metrics.pixels > 0 &&
                 catalogVm.hasMoreCatalogo &&
                 !catalogVm.loadingMoreCatalogo &&
                 catalogVm.catalogoGlobalErrorMessage == null) {
@@ -109,6 +127,7 @@ class _AddGameCatalogScreenState extends State<AddGameCatalogScreen> {
             return false;
           },
           child: CustomScrollView(
+            physics: AppRefresh.physics,
             slivers: [
               SliverPadding(
                 padding: const EdgeInsets.all(16),
@@ -199,7 +218,8 @@ class _AddGameCatalogScreenState extends State<AddGameCatalogScreen> {
                   },
                 ),
               ),
-              if (catalogVm.hasMoreCatalogo)
+              if (catalogVm.hasMoreCatalogo ||
+                  catalogVm.catalogoGlobalErrorMessage != null)
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
@@ -217,7 +237,10 @@ class _AddGameCatalogScreenState extends State<AddGameCatalogScreen> {
                           const Center(child: CircularProgressIndicator())
                         else
                           OutlinedButton.icon(
-                            onPressed: catalogVm.cargarMasCatalogo,
+                            onPressed:
+                                catalogVm.catalogoGlobalErrorMessage != null
+                                ? catalogVm.reintentarCatalogo
+                                : catalogVm.cargarMasCatalogo,
                             icon: Icon(
                               catalogVm.catalogoGlobalErrorMessage == null
                                   ? Icons.expand_more

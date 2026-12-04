@@ -14,6 +14,25 @@ class SettingsViewModel extends ChangeNotifier {
   bool _isLoading = false;
   String? _errorMessage;
   Plataforma? _savedPlatform;
+  Future<void>? _profileRequest;
+  bool _disposed = false;
+
+  Future<void> refrescarPerfil() {
+    if (_profileRequest != null) return _profileRequest!;
+    final request = _repository.refrescarPerfil().then((_) {
+      if (!_disposed) notifyListeners();
+    });
+    _profileRequest = request;
+    return request.whenComplete(() {
+      if (identical(_profileRequest, request)) _profileRequest = null;
+    });
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 
   bool get isDarkMode => _isDarkMode;
   bool get isLoading => _isLoading;

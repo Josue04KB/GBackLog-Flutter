@@ -136,6 +136,41 @@ void main() {
     sessions.dispose();
   });
 
+  test(
+    'un fallo al refrescar conserva las sesiones y los totales visibles',
+    () async {
+      await sessions.cargarSesiones(videojuegoId: 7);
+      repo.readSessions = (_) async => throw const SocketException('offline');
+      await sessions.cargarSesiones(videojuegoId: 7);
+      expect(sessions.state, ViewState.success);
+      expect(sessions.sesiones, hasLength(1));
+      expect(sessions.totalMinutos, 60);
+      expect(sessions.errorMessage, isNotNull);
+    },
+  );
+
+  test(
+    'refrescar durante otra página espera y reemplaza el catálogo una sola vez',
+    () async {
+      repo.readCatalog = (_) async =>
+          CatalogPage(juegos: [_catalogGame(1)], hasMore: true);
+      await catalog.cargarCatalogoGlobal();
+      final next = Completer<CatalogPage>();
+      repo.readCatalog = (offset) => offset == 1
+          ? next.future
+          : Future.value(
+              CatalogPage(juegos: [_catalogGame(9)], hasMore: false),
+            );
+      final more = catalog.cargarMasCatalogo();
+      final refresh = catalog.refrescarCatalogoGlobal();
+      final duplicate = catalog.refrescarCatalogoGlobal();
+      next.complete(CatalogPage(juegos: [_catalogGame(2)], hasMore: false));
+      await Future.wait([more, refresh, duplicate]);
+      expect(repo.offsets, [0, 1, 0]);
+      expect(catalog.catalogoGlobal.single.titulo, 'Catálogo 9');
+    },
+  );
+
   Future<bool> addGame() => catalog.agregarVideojuego(
     titulo: 'Juego 2',
     genero: 'RPG',
@@ -291,6 +326,23 @@ void main() {
     expect(sessions.sesiones.single.videojuegoId, 8);
     expect(sessions.totalMinutos, 90);
   });
+
+  test(
+    'reintentar una actualización fallida vuelve a la primera página',
+    () async {
+      repo.readCatalog = (_) async =>
+          CatalogPage(juegos: [_catalogGame(1)], hasMore: false);
+      await catalog.cargarCatalogoGlobal();
+      repo.readCatalog = (_) async => throw const SocketException('offline');
+      expect(await catalog.refrescarCatalogoGlobal(), isFalse);
+      expect(catalog.catalogoGlobal.single.titulo, 'Catálogo 1');
+      repo.readCatalog = (_) async =>
+          CatalogPage(juegos: [_catalogGame(9)], hasMore: false);
+      expect(await catalog.reintentarCatalogo(), isTrue);
+      expect(repo.offsets, [0, 0, 0]);
+      expect(catalog.catalogoGlobal.single.titulo, 'Catálogo 9');
+    },
+  );
 
   test('comparte lecturas de sesiones del mismo juego', () async {
     final pending = Completer<List<SesionJuego>>();

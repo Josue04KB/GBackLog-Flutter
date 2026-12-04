@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_refresh.dart';
+import '../../core/errors/app_exception.dart';
+
 import '../widgets/app_network_image.dart';
 
 import 'package:go_router/go_router.dart';
@@ -281,7 +284,17 @@ class _CatalogScreenState extends State<CatalogScreen> {
             const SizedBox(height: 16),
 
             // --- Grid de juegos ---
-            Expanded(child: _buildBody(catalogVm, isDark, textColor)),
+            Expanded(
+              child: AppRefresh(
+                onRefresh: () async {
+                  final ok = await catalogVm.cargarMaestros();
+                  if (!ok && catalogVm.errorMessage != null) {
+                    throw AppException(catalogVm.errorMessage!);
+                  }
+                },
+                child: _buildBody(catalogVm, isDark, textColor),
+              ),
+            ),
           ],
         ),
       ),
@@ -291,57 +304,63 @@ class _CatalogScreenState extends State<CatalogScreen> {
   Widget _buildBody(CatalogViewModel vm, bool isDark, Color textColor) {
     switch (vm.state) {
       case ViewState.loading:
-        return const Center(
-          child: CircularProgressIndicator(color: Color(0xFF7C5CFF)),
+        return RefreshPlaceholder(
+          child: const Center(
+            child: CircularProgressIndicator(color: Color(0xFF7C5CFF)),
+          ),
         );
 
       case ViewState.error:
-        return Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.wifi_off, size: 64, color: Colors.redAccent),
-                const SizedBox(height: 16),
-                Text(
-                  'No pudimos cargar tu colección',
-                  style: TextStyle(
-                    color: textColor,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+        return RefreshPlaceholder(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.wifi_off, size: 64, color: Colors.redAccent),
+                  const SizedBox(height: 16),
+                  Text(
+                    'No pudimos cargar tu colección',
+                    style: TextStyle(
+                      color: textColor,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  vm.errorMessage ?? 'Verifica tu conexión a internet.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: isDark ? Colors.white60 : Colors.black54,
+                  const SizedBox(height: 8),
+                  Text(
+                    vm.errorMessage ?? 'Verifica tu conexión a internet.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: isDark ? Colors.white60 : Colors.black54,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 20),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF7C5CFF),
-                    foregroundColor: Colors.white,
+                  const SizedBox(height: 20),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF7C5CFF),
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: () => vm.cargarMaestros(),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Reintentar'),
                   ),
-                  onPressed: () => vm.cargarMaestros(),
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Reintentar'),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         );
 
       case ViewState.empty:
-        return Center(
-          child: Text(
-            'No hay juegos en tu colección.',
-            style: TextStyle(
-              color: isDark ? Colors.white60 : Colors.black54,
-              fontSize: 16,
+        return RefreshPlaceholder(
+          child: Center(
+            child: Text(
+              'No hay juegos en tu colección.',
+              style: TextStyle(
+                color: isDark ? Colors.white60 : Colors.black54,
+                fontSize: 16,
+              ),
             ),
           ),
         );
@@ -352,15 +371,17 @@ class _CatalogScreenState extends State<CatalogScreen> {
             .where((juego) => _normalize(juego.titulo).contains(query))
             .toList();
         if (lista.isEmpty) {
-          return Center(
-            child: Text(
-              query.isEmpty
-                  ? 'No hay juegos en este estado.'
-                  : 'No hay juegos que coincidan con tu búsqueda y filtro.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: isDark ? Colors.white54 : Colors.black54,
-                fontSize: 15,
+          return RefreshPlaceholder(
+            child: Center(
+              child: Text(
+                query.isEmpty
+                    ? 'No hay juegos en este estado.'
+                    : 'No hay juegos que coincidan con tu búsqueda y filtro.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: isDark ? Colors.white54 : Colors.black54,
+                  fontSize: 15,
+                ),
               ),
             ),
           );
@@ -370,6 +391,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
           builder: (context, constraints) {
             final crossAxisCount = constraints.maxWidth > 700 ? 4 : 2;
             return GridView.builder(
+              physics: AppRefresh.physics,
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: crossAxisCount,

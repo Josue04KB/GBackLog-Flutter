@@ -47,6 +47,9 @@ class GameRepositoryImpl implements GameRepository {
   }
 
   @override
+  Future<void> refrescarPerfil() => _remoteService.refreshProfile();
+
+  @override
   Future<List<Plataforma>> getPlataformas() async {
     final rawList = await _remoteService.fetchPlataformas();
     return rawList.map((json) => Plataforma.fromJson(json)).toList();

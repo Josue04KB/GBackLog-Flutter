@@ -94,6 +94,21 @@ class SupabaseRemoteService {
     }
   }
 
+  Future<void> refreshProfile() async {
+    try {
+      // Refresca también el usuario conservado por el SDK; getUser por sí solo
+      // devuelve datos, pero no actualiza currentUser en esta versión.
+      await _client.auth.refreshSession();
+    } catch (error) {
+      throw AppException(
+        userMessage(
+          error,
+          fallback: 'No pudimos actualizar tu perfil. Inténtalo de nuevo.',
+        ),
+      );
+    }
+  }
+
   Future<JsonList> fetchPlataformas() async {
     try {
       return await _fetchAll(

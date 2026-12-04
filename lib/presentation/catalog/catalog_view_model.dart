@@ -19,8 +19,10 @@ class CatalogViewModel extends ChangeNotifier {
   String _filtroEstado = 'Todos';
   Future<bool>? _maestrosRequest;
   Future<bool>? _catalogoRequest;
+  Future<bool>? _catalogRefreshRequest;
   bool _hasMoreCatalogo = false;
   bool _loadingMore = false;
+  bool _retryCatalogFromStart = false;
   bool _savingGame = false;
   int _epoch = 0;
   int _revision = 0;
@@ -59,7 +61,9 @@ class CatalogViewModel extends ChangeNotifier {
   Future<bool> _cargarMaestros() async {
     final epoch = _epoch;
     final revision = _revision;
-    _state = ViewState.loading;
+    final keepContent =
+        _state == ViewState.success || _state == ViewState.empty;
+    if (!keepContent) _state = ViewState.loading;
     _errorMessage = null;
     notifyListeners();
     try {
@@ -79,7 +83,7 @@ class CatalogViewModel extends ChangeNotifier {
         error,
         fallback: 'No pudimos cargar tu colección. Inténtalo de nuevo.',
       );
-      _state = ViewState.error;
+      if (!keepContent) _state = ViewState.error;
       notifyListeners();
       return false;
     }
@@ -87,10 +91,31 @@ class CatalogViewModel extends ChangeNotifier {
 
   Future<bool> cargarCatalogoGlobal() => _cargarPaginaCatalogo(reset: true);
 
+  Future<bool> refrescarCatalogoGlobal() {
+    if (_catalogRefreshRequest != null) return _catalogRefreshRequest!;
+    final epoch = _epoch;
+    final request = () async {
+      // Si se estaba descargando otra página, terminarla antes de volver al inicio.
+      await _catalogoRequest;
+      if (epoch != _epoch) return false;
+      return cargarCatalogoGlobal();
+    }();
+    _catalogRefreshRequest = request;
+    return request.whenComplete(() {
+      if (identical(_catalogRefreshRequest, request)) {
+        _catalogRefreshRequest = null;
+      }
+    });
+  }
+
   Future<bool> cargarMasCatalogo() {
+    if (_catalogRefreshRequest != null) return _catalogRefreshRequest!;
     if (!_hasMoreCatalogo) return Future.value(false);
     return _cargarPaginaCatalogo(reset: false);
   }
+
+  Future<bool> reintentarCatalogo() =>
+      _retryCatalogFromStart ? refrescarCatalogoGlobal() : cargarMasCatalogo();
 
   Future<bool> _cargarPaginaCatalogo({required bool reset}) {
     if (_catalogoRequest != null) return _catalogoRequest!;
@@ -103,9 +128,13 @@ class CatalogViewModel extends ChangeNotifier {
 
   Future<bool> _obtenerPaginaCatalogo({required bool reset}) async {
     final epoch = _epoch;
+    final keepContent =
+        _catalogoGlobalState == ViewState.success ||
+        _catalogoGlobalState == ViewState.empty;
     _catalogoGlobalErrorMessage = null;
+    _retryCatalogFromStart = false;
     if (reset) {
-      _catalogoGlobalState = ViewState.loading;
+      if (!keepContent) _catalogoGlobalState = ViewState.loading;
     } else {
       _loadingMore = true;
     }
@@ -126,11 +155,12 @@ class CatalogViewModel extends ChangeNotifier {
       return true;
     } catch (error) {
       if (epoch != _epoch) return false;
+      _retryCatalogFromStart = reset;
       _catalogoGlobalErrorMessage = userMessage(
         error,
         fallback: 'No pudimos cargar el catálogo. Inténtalo de nuevo.',
       );
-      if (reset) _catalogoGlobalState = ViewState.error;
+      if (reset && !keepContent) _catalogoGlobalState = ViewState.error;
       return false;
     } finally {
       if (epoch == _epoch) {
@@ -291,10 +321,12 @@ class CatalogViewModel extends ChangeNotifier {
   }
 
   void reset() {
+    _retryCatalogFromStart = false;
     _epoch++;
     _revision++;
     _maestrosRequest = null;
     _catalogoRequest = null;
+    _catalogRefreshRequest = null;
     _videojuegos = const [];
     _plataformas = const [];
     _catalogoGlobal = const [];

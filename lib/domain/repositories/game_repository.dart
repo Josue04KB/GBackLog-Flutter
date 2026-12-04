@@ -13,6 +13,7 @@ abstract class GameRepository {
     required String username,
   });
   Future<void> signOut();
+  Future<void> refrescarPerfil();
 
   Future<List<Plataforma>> getPlataformas();
 

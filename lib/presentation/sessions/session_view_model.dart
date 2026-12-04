@@ -45,6 +45,7 @@ class SessionViewModel extends ChangeNotifier {
     if (videojuegoId != _activeGameId) {
       _viewGeneration++;
       _setSesiones([]);
+      _state = ViewState.loading;
     }
     _activeGameId = videojuegoId;
     final request = _cargarSesiones(videojuegoId);
@@ -57,7 +58,9 @@ class SessionViewModel extends ChangeNotifier {
   Future<void> _cargarSesiones(int? videojuegoId) async {
     final epoch = _epoch;
     final generation = ++_loadGeneration;
-    _state = ViewState.loading;
+    final keepContent =
+        _state == ViewState.success || _state == ViewState.empty;
+    if (!keepContent) _state = ViewState.loading;
     _errorMessage = null;
     notifyListeners();
     try {
@@ -72,7 +75,7 @@ class SessionViewModel extends ChangeNotifier {
         error,
         fallback: 'No pudimos cargar las sesiones. Inténtalo de nuevo.',
       );
-      _state = ViewState.error;
+      if (!keepContent) _state = ViewState.error;
     }
     notifyListeners();
   }

@@ -4,6 +4,9 @@ import '../../core/errors/error_messages.dart';
 
 import 'package:flutter/material.dart';
 
+import '../widgets/app_refresh.dart';
+import '../../core/errors/app_exception.dart';
+
 import '../widgets/app_network_image.dart';
 
 import 'package:go_router/go_router.dart';
@@ -696,12 +699,25 @@ class _SessionsScreenState extends State<SessionsScreen> {
           ),
 
           Expanded(
-            child: _buildSessionsList(
-              sessionVm,
-              isDark,
-              cardBg,
-              textColor,
-              subtextColor,
+            child: AppRefresh(
+              onRefresh: () async {
+                if (sessionVm.isSubmitting) return;
+                await Future.wait<Object?>([
+                  catalogVm.cargarMaestros(),
+                  sessionVm.cargarSesiones(
+                    videojuegoId: widget.filtroVideojuegoId,
+                  ),
+                ]);
+                final error = sessionVm.errorMessage ?? catalogVm.errorMessage;
+                if (error != null) throw AppException(error);
+              },
+              child: _buildSessionsList(
+                sessionVm,
+                isDark,
+                cardBg,
+                textColor,
+                subtextColor,
+              ),
             ),
           ),
         ],
@@ -727,51 +743,58 @@ class _SessionsScreenState extends State<SessionsScreen> {
   ) {
     switch (vm.state) {
       case ViewState.loading:
-        return const Center(
-          child: CircularProgressIndicator(color: Color(0xFF7C5CFF)),
+        return RefreshPlaceholder(
+          child: const Center(
+            child: CircularProgressIndicator(color: Color(0xFF7C5CFF)),
+          ),
         );
 
       case ViewState.error:
-        return Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.wifi_off, size: 48, color: Colors.redAccent),
-                const SizedBox(height: 12),
-                Text(
-                  vm.errorMessage ?? 'Error al cargar las sesiones',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: subtextColor),
-                ),
-                const SizedBox(height: 16),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF7C5CFF),
-                    foregroundColor: Colors.white,
+        return RefreshPlaceholder(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.wifi_off, size: 48, color: Colors.redAccent),
+                  const SizedBox(height: 12),
+                  Text(
+                    vm.errorMessage ?? 'Error al cargar las sesiones',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: subtextColor),
                   ),
-                  onPressed: () => vm.cargarSesiones(
-                    videojuegoId: widget.filtroVideojuegoId,
+                  const SizedBox(height: 16),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF7C5CFF),
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: () => vm.cargarSesiones(
+                      videojuegoId: widget.filtroVideojuegoId,
+                    ),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Reintentar'),
                   ),
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Reintentar'),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         );
 
       case ViewState.empty:
-        return Center(
-          child: Text(
-            'Aún no has registrado sesiones para este juego.',
-            style: TextStyle(color: subtextColor, fontSize: 15),
+        return RefreshPlaceholder(
+          child: Center(
+            child: Text(
+              'Aún no has registrado sesiones para este juego.',
+              style: TextStyle(color: subtextColor, fontSize: 15),
+            ),
           ),
         );
 
       case ViewState.success:
         return ListView.builder(
+          physics: AppRefresh.physics,
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
           itemCount: vm.sesiones.length,
           itemBuilder: (context, index) {

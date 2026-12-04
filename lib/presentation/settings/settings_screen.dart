@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_refresh.dart';
+import '../../core/errors/app_exception.dart';
+
 import '../widgets/app_network_image.dart';
 
 import 'package:go_router/go_router.dart';
@@ -7,6 +10,7 @@ import 'package:provider/provider.dart';
 
 import '../catalog/catalog_view_model.dart';
 import 'settings_view_model.dart';
+import '../auth/auth_view_model.dart';
 import 'platform_form_sheet.dart';
 import '../../domain/models/game_models.dart';
 
@@ -59,192 +63,214 @@ class _SettingsScreenState extends State<SettingsScreen> {
           title: Text('Configuración', style: TextStyle(color: textColor)),
           iconTheme: IconThemeData(color: textColor),
         ),
-        body: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            // --- SECCIÓN 1: PERFIL DE USUARIO ---
-            const Text(
-              'Perfil de Usuario',
-              style: TextStyle(
-                color: Color(0xFF7C5CFF),
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
-              ),
-            ),
-            const SizedBox(height: 12),
-            InkWell(
-              onTap: () async {
-                await context.push('/perfil');
-              },
-              borderRadius: BorderRadius.circular(16),
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: cardBg,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: settingsVm.isDarkMode
-                      ? []
-                      : [
-                          const BoxShadow(
-                            color: Colors.black12,
-                            blurRadius: 4,
-                            offset: Offset(0, 2),
-                          ),
-                        ],
+        body: AppRefresh(
+          onRefresh: () async {
+            if (settingsVm.isLoading) return;
+            try {
+              final results = await Future.wait<Object?>([
+                catalogVm.cargarMaestros(),
+                settingsVm.refrescarPerfil(),
+              ]);
+              if (results.first == false && catalogVm.errorMessage != null) {
+                throw AppException(catalogVm.errorMessage!);
+              }
+            } finally {
+              if (mounted) {
+                this.context.read<AuthViewModel>().notifyProfileChanged();
+              }
+            }
+          },
+          child: ListView(
+            physics: AppRefresh.physics,
+            padding: const EdgeInsets.all(20),
+            children: [
+              // --- SECCIÓN 1: PERFIL DE USUARIO ---
+              const Text(
+                'Perfil de Usuario',
+                style: TextStyle(
+                  color: Color(0xFF7C5CFF),
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
                 ),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 30,
-                      backgroundColor: const Color(0xFF7C5CFF),
-                      backgroundImage:
-                          (avatarUrl != null && avatarUrl.isNotEmpty)
-                          ? resizedNetworkImage(context, avatarUrl, 60)
-                          : null,
-                      child: (avatarUrl == null || avatarUrl.isEmpty)
-                          ? const Icon(
-                              Icons.person,
-                              size: 36,
-                              color: Colors.white,
-                            )
-                          : null,
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            settingsVm.username ?? 'Usuario Activo',
-                            style: TextStyle(
-                              color: textColor,
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
+              ),
+              const SizedBox(height: 12),
+              InkWell(
+                onTap: () async {
+                  await context.push('/perfil');
+                },
+                borderRadius: BorderRadius.circular(16),
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: cardBg,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: settingsVm.isDarkMode
+                        ? []
+                        : [
+                            const BoxShadow(
+                              color: Colors.black12,
+                              blurRadius: 4,
+                              offset: Offset(0, 2),
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            settingsVm.userEmail ?? 'correo@gpu.com',
-                            style: TextStyle(color: subtextColor, fontSize: 13),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
+                          ],
+                  ),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 30,
+                        backgroundColor: const Color(0xFF7C5CFF),
+                        backgroundImage:
+                            (avatarUrl != null && avatarUrl.isNotEmpty)
+                            ? resizedNetworkImage(context, avatarUrl, 60)
+                            : null,
+                        child: (avatarUrl == null || avatarUrl.isEmpty)
+                            ? const Icon(
+                                Icons.person,
+                                size: 36,
+                                color: Colors.white,
+                              )
+                            : null,
                       ),
-                    ),
-                    const Icon(Icons.chevron_right, color: Colors.grey),
-                  ],
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              settingsVm.username ?? 'Usuario Activo',
+                              style: TextStyle(
+                                color: textColor,
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              settingsVm.userEmail ?? 'correo@gpu.com',
+                              style: TextStyle(
+                                color: subtextColor,
+                                fontSize: 13,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right, color: Colors.grey),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 24),
+              const SizedBox(height: 24),
 
-            // --- SECCIÓN 2: TEMA VISUAL ---
-            const Text(
-              'Apariencia',
-              style: TextStyle(
-                color: Color(0xFF7C5CFF),
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
+              // --- SECCIÓN 2: TEMA VISUAL ---
+              const Text(
+                'Apariencia',
+                style: TextStyle(
+                  color: Color(0xFF7C5CFF),
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            SwitchListTile(
-              secondary: const Icon(
-                Icons.brightness_6_outlined,
-                color: Color(0xFF7C5CFF),
-                size: 26,
+              const SizedBox(height: 8),
+              SwitchListTile(
+                secondary: const Icon(
+                  Icons.brightness_6_outlined,
+                  color: Color(0xFF7C5CFF),
+                  size: 26,
+                ),
+                title: Text(
+                  'Tema de la aplicación',
+                  style: TextStyle(color: textColor),
+                ),
+                subtitle: Text(
+                  settingsVm.isDarkMode
+                      ? 'Tema oscuro activado'
+                      : 'Tema claro activado',
+                  style: TextStyle(color: subtextColor),
+                ),
+                value: settingsVm.isDarkMode,
+                activeThumbColor: const Color(0xFF7C5CFF),
+                onChanged: (val) {
+                  settingsVm.toggleTheme(val);
+                },
               ),
-              title: Text(
-                'Tema de la aplicación',
-                style: TextStyle(color: textColor),
-              ),
-              subtitle: Text(
-                settingsVm.isDarkMode
-                    ? 'Tema oscuro activado'
-                    : 'Tema claro activado',
-                style: TextStyle(color: subtextColor),
-              ),
-              value: settingsVm.isDarkMode,
-              activeThumbColor: const Color(0xFF7C5CFF),
-              onChanged: (val) {
-                settingsVm.toggleTheme(val);
-              },
-            ),
-            const SizedBox(height: 24),
+              const SizedBox(height: 24),
 
-            // --- SECCIÓN 3: GESTIÓN DE PLATAFORMAS ---
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Plataformas Maestras',
-                  style: TextStyle(
-                    color: Color(0xFF7C5CFF),
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: () => _mostrarFormularioPlataforma(
-                    context,
-                    settingsVm.isDarkMode,
-                  ),
-                  icon: const Icon(Icons.add, color: Color(0xFF7C5CFF)),
-                  label: const Text(
-                    'Agregar',
-                    style: TextStyle(color: Color(0xFF7C5CFF)),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            ...catalogVm.plataformas.map(
-              (p) => Card(
-                color: cardBg,
-                margin: const EdgeInsets.only(bottom: 8),
-                elevation: settingsVm.isDarkMode ? 1 : 2,
-                child: ListTile(
-                  leading: IconButton(
-                    tooltip: 'Editar ${p.nombre}',
-                    icon: const Icon(
-                      Icons.edit_outlined,
+              // --- SECCIÓN 3: GESTIÓN DE PLATAFORMAS ---
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Plataformas Maestras',
+                    style: TextStyle(
                       color: Color(0xFF7C5CFF),
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
                     ),
+                  ),
+                  TextButton.icon(
                     onPressed: () => _mostrarFormularioPlataforma(
                       context,
                       settingsVm.isDarkMode,
-                      plataforma: p,
+                    ),
+                    icon: const Icon(Icons.add, color: Color(0xFF7C5CFF)),
+                    label: const Text(
+                      'Agregar',
+                      style: TextStyle(color: Color(0xFF7C5CFF)),
                     ),
                   ),
-                  title: Text(
-                    p.nombre,
-                    style: TextStyle(
-                      color: textColor,
-                      fontWeight: FontWeight.bold,
+                ],
+              ),
+              const SizedBox(height: 8),
+              ...catalogVm.plataformas.map(
+                (p) => Card(
+                  color: cardBg,
+                  margin: const EdgeInsets.only(bottom: 8),
+                  elevation: settingsVm.isDarkMode ? 1 : 2,
+                  child: ListTile(
+                    leading: IconButton(
+                      tooltip: 'Editar ${p.nombre}',
+                      icon: const Icon(
+                        Icons.edit_outlined,
+                        color: Color(0xFF7C5CFF),
+                      ),
+                      onPressed: () => _mostrarFormularioPlataforma(
+                        context,
+                        settingsVm.isDarkMode,
+                        plataforma: p,
+                      ),
                     ),
-                  ),
-                  subtitle: Text(
-                    'Fabricante: ${p.fabricante} • ${p.formatoDefault}',
-                    style: TextStyle(color: subtextColor),
-                  ),
-                  trailing: IconButton(
-                    icon: const Icon(
-                      Icons.delete_outline,
-                      color: Colors.redAccent,
-                    ),
-                    onPressed: () => _mostrarDialogoConfirmarBorrarPlataforma(
-                      context,
-                      p.id,
+                    title: Text(
                       p.nombre,
-                      settingsVm.isDarkMode,
+                      style: TextStyle(
+                        color: textColor,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    subtitle: Text(
+                      'Fabricante: ${p.fabricante} • ${p.formatoDefault}',
+                      style: TextStyle(color: subtextColor),
+                    ),
+                    trailing: IconButton(
+                      icon: const Icon(
+                        Icons.delete_outline,
+                        color: Colors.redAccent,
+                      ),
+                      onPressed: () => _mostrarDialogoConfirmarBorrarPlataforma(
+                        context,
+                        p.id,
+                        p.nombre,
+                        settingsVm.isDarkMode,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
