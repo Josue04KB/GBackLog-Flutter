@@ -16,6 +16,7 @@ import '../auth/auth_view_model.dart';
 import '../sessions/session_navigation.dart';
 import '../widgets/ui_state.dart';
 import 'catalog_view_model.dart';
+import 'collection_game_tile.dart';
 
 enum _OrdenColeccion {
   recientes('Añadidos recientemente'),
@@ -41,6 +42,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   final _searchController = TextEditingController();
   final _scrollController = ScrollController();
   bool _searchOpen = false;
+  bool _vistaCompacta = false;
   _OrdenColeccion _orden = _OrdenColeccion.recientes;
 
   Future<void> _cambiarMarca(Videojuego juego) async {
@@ -136,20 +138,6 @@ class _CatalogScreenState extends State<CatalogScreen> {
       context.read<CatalogViewModel>().cargarMaestros();
       context.read<ActividadViewModel>().cargar();
     });
-  }
-
-  Color _colorPorEstado(String estado) {
-    switch (estado) {
-      case 'Pendiente':
-        return const Color(0xFFFFA726);
-      case 'Completado':
-        return const Color(0xFF7986CB);
-      case 'En progreso':
-      case 'Jugando':
-        return const Color(0xFF26A69A);
-      default:
-        return Colors.grey;
-    }
   }
 
   String _portadaPorDefecto(String titulo) {
@@ -272,6 +260,23 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     ),
                   ),
                   const SizedBox(width: 8),
+                  IconButton(
+                    tooltip: _vistaCompacta
+                        ? 'Mostrar cuadrícula'
+                        : 'Mostrar vista compacta',
+                    icon: Icon(
+                      _vistaCompacta
+                          ? Icons.grid_view_rounded
+                          : Icons.view_list_rounded,
+                      color: textColor,
+                    ),
+                    onPressed: () {
+                      if (_scrollController.hasClients) {
+                        _scrollController.jumpTo(0);
+                      }
+                      setState(() => _vistaCompacta = !_vistaCompacta);
+                    },
+                  ),
                   IconButton(
                     tooltip: CatalogViewModel.filtroJugarDespues,
                     isSelected: viendoJugarDespues,
@@ -517,7 +522,14 @@ class _CatalogScreenState extends State<CatalogScreen> {
         _ordenar(lista);
         return LayoutBuilder(
           builder: (context, constraints) {
-            final crossAxisCount = constraints.maxWidth > 700 ? 4 : 2;
+            const spacing = 14.0;
+            final width = constraints.maxWidth;
+            final columns = width > 700
+                ? 4
+                : width > 550
+                ? 3
+                : 2;
+            final cellWidth = (width - 32 - spacing * (columns - 1)) / columns;
             return CustomScrollView(
               controller: _scrollController,
               physics: AppRefresh.physics,
@@ -528,17 +540,32 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   ),
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                  sliver: SliverGrid.builder(
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: crossAxisCount,
-                      crossAxisSpacing: 14,
-                      mainAxisSpacing: 14,
-                      childAspectRatio: 0.78,
-                    ),
-                    itemCount: lista.length,
-                    itemBuilder: (_, index) =>
-                        _buildGameCard(lista[index], isDark, vm.guardandoJuego),
-                  ),
+                  sliver: _vistaCompacta
+                      ? SliverList.builder(
+                          itemCount: lista.length,
+                          itemBuilder: (_, index) => Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: _buildGameTile(
+                              lista[index],
+                              vm.guardandoJuego,
+                            ),
+                          ),
+                        )
+                      : SliverGrid.builder(
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: columns,
+                                crossAxisSpacing: spacing,
+                                mainAxisSpacing: spacing,
+                                mainAxisExtent: CollectionGameTile.gridHeight(
+                                  cellWidth,
+                                  MediaQuery.textScalerOf(context),
+                                ),
+                              ),
+                          itemCount: lista.length,
+                          itemBuilder: (_, index) =>
+                              _buildGameTile(lista[index], vm.guardandoJuego),
+                        ),
                 ),
               ],
             );
@@ -575,150 +602,17 @@ class _CatalogScreenState extends State<CatalogScreen> {
     );
   }
 
-  Widget _buildGameCard(Videojuego juego, bool isDark, bool guardandoJuego) {
-    final imageUrl = (juego.imagenUrl != null && juego.imagenUrl!.isNotEmpty)
-        ? juego.imagenUrl!
-        : _portadaPorDefecto(juego.titulo);
-    final statusColor = _colorPorEstado(juego.estado);
-    final pendiente = juego.estado == 'Pendiente';
-
-    return GestureDetector(
-      onTap: () => abrirSesiones(context, juego),
-      child: Container(
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF181624) : Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: isDark
-              ? []
-              : [
-                  const BoxShadow(
-                    color: Colors.black12,
-                    blurRadius: 4,
-                    offset: Offset(0, 2),
-                  ),
-                ],
-        ),
-        padding: const EdgeInsets.all(10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: AppNetworkImage(
-                      imageUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => Container(
-                        color: isDark
-                            ? const Color(0xFF282538)
-                            : Colors.grey.shade200,
-                        child: Icon(
-                          Icons.videogame_asset,
-                          color: isDark ? Colors.white38 : Colors.grey.shade500,
-                          size: 42,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    top: 8,
-                    right: 8,
-                    left: pendiente ? 54 : 8,
-                    child: Align(
-                      alignment: Alignment.topRight,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.75),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          juego.plataforma,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (pendiente)
-                    Positioned(
-                      top: 2,
-                      left: 2,
-                      child: IconButton.filled(
-                        key: ValueKey('jugar-despues-${juego.id}'),
-                        tooltip: juego.jugarDespues
-                            ? 'Quitar de Jugar después'
-                            : 'Marcar para jugar después',
-                        style: IconButton.styleFrom(
-                          backgroundColor: Colors.black.withValues(alpha: 0.78),
-                          foregroundColor: juego.jugarDespues
-                              ? const Color(0xFFD2C5FF)
-                              : Colors.white,
-                        ),
-                        iconSize: 21,
-                        isSelected: juego.jugarDespues,
-                        icon: const Icon(Icons.bookmark_border_rounded),
-                        selectedIcon: const Icon(Icons.bookmark_rounded),
-                        onPressed: guardandoJuego
-                            ? null
-                            : () => _cambiarMarca(juego),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              juego.titulo,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: isDark ? Colors.white : Colors.black87,
-                fontSize: 15,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 6),
-            // Fila inferior solo con el estado (sin botón de papelera)
-            Row(
-              children: [
-                Container(
-                  width: 9,
-                  height: 9,
-                  decoration: BoxDecoration(
-                    color: statusColor,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    juego.estado,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: statusColor,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
+  Widget _buildGameTile(Videojuego juego, bool guardandoJuego) {
+    final imageUrl = juego.imagenUrl;
+    return CollectionGameTile(
+      key: ValueKey('coleccion-${juego.id}'),
+      game: juego,
+      coverUrl: imageUrl == null || imageUrl.isEmpty
+          ? _portadaPorDefecto(juego.titulo)
+          : imageUrl,
+      compact: _vistaCompacta,
+      onOpen: () => abrirSesiones(context, juego),
+      onBookmark: guardandoJuego ? null : () => _cambiarMarca(juego),
     );
   }
 }

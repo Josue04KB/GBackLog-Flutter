@@ -127,18 +127,36 @@ class _EstadisticasScreenState extends State<EstadisticasScreen> {
     }
 
     final juegos = {for (final juego in catalogo.videojuegos) juego.id: juego};
-    final inicio = _periodo.inicio(DateTime.now());
+    final hoy = DateTime.now();
+    final inicio = _periodo.inicio(hoy);
+    final semana = _periodo == _Periodo.semana;
+    final finSemana = semana
+        ? DateTime(inicio!.year, inicio.month, inicio.day + 7)
+        : null;
+    final dias = semana ? List.generate(7, (_) => <int, int>{}) : null;
     final minutosPorJuego = <int, int>{};
     var total = 0;
     var sesiones = 0;
     for (final sesion in historial) {
-      if (inicio != null && sesion.fecha.isBefore(inicio)) continue;
+      final fecha = sesion.fecha.toLocal();
+      if ((inicio != null && fecha.isBefore(inicio)) ||
+          (finSemana != null && !fecha.isBefore(finSemana))) {
+        continue;
+      }
       if (!juegos.containsKey(sesion.videojuegoId)) continue;
       minutosPorJuego.update(
         sesion.videojuegoId,
         (minutos) => minutos + sesion.minutosJugados,
         ifAbsent: () => sesion.minutosJugados,
       );
+      if (dias != null) {
+        final dia = dias[fecha.weekday - 1];
+        dia.update(
+          sesion.videojuegoId,
+          (minutos) => minutos + sesion.minutosJugados,
+          ifAbsent: () => sesion.minutosJugados,
+        );
+      }
       total += sesion.minutosJugados;
       sesiones++;
     }
@@ -214,6 +232,18 @@ class _EstadisticasScreenState extends State<EstadisticasScreen> {
           ),
         ),
         const SizedBox(height: 20),
+        if (dias != null) ...[
+          _Panel(
+            child: _ActividadSemanal(
+              key: const ValueKey('actividad-semanal'),
+              inicio: inicio!,
+              hoy: hoy,
+              dias: dias,
+              juegos: juegos,
+            ),
+          ),
+          const SizedBox(height: 20),
+        ],
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 10),
           child: Text(
@@ -255,6 +285,217 @@ String _duracion(int minutos) {
   if (minutos < 60) return '$minutos min';
   final resto = minutos % 60;
   return resto == 0 ? '${minutos ~/ 60} h' : '${minutos ~/ 60} h $resto min';
+}
+
+class _ActividadSemanal extends StatefulWidget {
+  const _ActividadSemanal({
+    super.key,
+    required this.inicio,
+    required this.hoy,
+    required this.dias,
+    required this.juegos,
+  });
+
+  final DateTime inicio;
+  final DateTime hoy;
+  final List<Map<int, int>> dias;
+  final Map<int, Videojuego> juegos;
+
+  @override
+  State<_ActividadSemanal> createState() => _ActividadSemanalState();
+}
+
+class _ActividadSemanalState extends State<_ActividadSemanal> {
+  static const _cortos = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+  static const _nombres = [
+    'Lunes',
+    'Martes',
+    'Miércoles',
+    'Jueves',
+    'Viernes',
+    'Sábado',
+    'Domingo',
+  ];
+  int? _seleccionado;
+
+  @override
+  void didUpdateWidget(covariant _ActividadSemanal oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!DateUtils.isSameDay(oldWidget.inicio, widget.inicio)) {
+      _seleccionado = null;
+    }
+  }
+
+  DateTime _fecha(int index) {
+    final inicio = widget.inicio;
+    return DateTime(inicio.year, inicio.month, inicio.day + index);
+  }
+
+  String _fechaCorta(DateTime fecha) => '${fecha.day}/${fecha.month}';
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final seleccionado = _seleccionado ?? widget.hoy.weekday - 1;
+    final totales = [
+      for (final dia in widget.dias)
+        dia.values.fold<int>(0, (total, minutos) => total + minutos),
+    ];
+    final maximo = totales.fold<int>(
+      1,
+      (mayor, minutos) => minutos > mayor ? minutos : mayor,
+    );
+    final jugados = widget.dias[seleccionado].entries.toList()
+      ..sort((a, b) {
+        final porTiempo = b.value.compareTo(a.value);
+        return porTiempo == 0 ? a.key.compareTo(b.key) : porTiempo;
+      });
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            'Actividad semanal',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        Text(
+          '${_fechaCorta(widget.inicio)} – ${_fechaCorta(_fecha(6))}',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            for (var i = 0; i < 7; i++)
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: i == seleccionado,
+                  label:
+                      '${_nombres[i]}, ${_fechaCorta(_fecha(i))}, ${_duracion(totales[i])}',
+                  onTap: () => setState(() => _seleccionado = i),
+                  excludeSemantics: true,
+                  child: InkWell(
+                    key: ValueKey('actividad-dia-$i'),
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => setState(() => _seleccionado = i),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 3,
+                        vertical: 3,
+                      ),
+                      child: Column(
+                        children: [
+                          SizedBox(
+                            height: 84,
+                            child: Align(
+                              alignment: Alignment.bottomCenter,
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 160),
+                                width: 22,
+                                height: totales[i] == 0
+                                    ? 2
+                                    : (84 * totales[i] / maximo).clamp(
+                                        4.0,
+                                        84.0,
+                                      ),
+                                decoration: BoxDecoration(
+                                  color: i == seleccionado
+                                      ? colors.primary
+                                      : colors.primaryContainer,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 7),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              _cortos[i],
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: i == seleccionado
+                                    ? colors.primary
+                                    : colors.onSurfaceVariant,
+                                fontWeight: i == seleccionado
+                                    ? FontWeight.w800
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const Divider(height: 21),
+        Row(
+          key: const ValueKey('resumen-dia'),
+          children: [
+            Expanded(
+              child: Text(
+                '${_nombres[seleccionado]} ${_fechaCorta(_fecha(seleccionado))}',
+                style: theme.textTheme.titleSmall,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              _duracion(totales[seleccionado]),
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: colors.primary,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+        if (jugados.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              'Sin sesiones registradas este día.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          )
+        else
+          for (final juego in jugados)
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => abrirSesiones(context, widget.juegos[juego.key]!),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(widget.juegos[juego.key]!.titulo)),
+                    const SizedBox(width: 8),
+                    Text(
+                      _duracion(juego.value),
+                      style: TextStyle(color: colors.onSurfaceVariant),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      color: colors.onSurfaceVariant,
+                      size: 17,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+      ],
+    );
+  }
 }
 
 class _Panel extends StatelessWidget {

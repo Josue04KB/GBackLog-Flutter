@@ -7,10 +7,11 @@ Supabase para la autenticación, los datos y el almacenamiento de imágenes.
 ## Funcionalidades
 
 - Registro con nombre de usuario, correo y contraseña.
-- Biblioteca personal con búsqueda por título, filtros por estado y orden por nombre o actividad.
+- Biblioteca personal en cuadrícula de portadas o lista compacta, con búsqueda,
+  filtros por estado y orden por nombre o actividad.
 - Lista «Jugar después» para guardar juegos pendientes.
 - Acceso directo para registrar una sesión en los juegos en progreso con actividad reciente.
-- Estadísticas por semana, mes y todo el historial, con tiempo jugado y ranking de juegos.
+- Estadísticas por semana, mes y todo el historial, con gráfico semanal y tiempo por juego y por día.
 - Búsqueda por título en el catálogo, con acceso directo a los juegos que ya están en tu colección.
 - Edición de juegos, plataformas y pósteres.
 - Registro, edición y eliminación de sesiones con minutos jugados y notas.

@@ -12,6 +12,7 @@ import 'package:gamebacklog_cloud/domain/models/catalog_titles.dart';
 import 'package:gamebacklog_cloud/presentation/actividad/actividad_view_model.dart';
 import 'package:gamebacklog_cloud/presentation/auth/auth_view_model.dart';
 import 'package:gamebacklog_cloud/presentation/catalog/catalog_view_model.dart';
+import 'package:gamebacklog_cloud/presentation/catalog/collection_game_tile.dart';
 import 'package:gamebacklog_cloud/presentation/sessions/session_view_model.dart';
 import 'package:gamebacklog_cloud/presentation/sessions/sessions_screen.dart';
 import 'package:gamebacklog_cloud/presentation/settings/settings_view_model.dart';
@@ -355,6 +356,52 @@ void main() {
     },
   );
 
+  testWidgets(
+    'la vista compacta conserva la búsqueda y abre el juego seleccionado',
+    (tester) async {
+      final app = await _start(
+        tester,
+        _Repository(),
+        size: const Size(360, 800),
+      );
+      final pokemon = find.byKey(const ValueKey('coleccion-2'));
+      final portada = find.descendant(
+        of: pokemon,
+        matching: find.byType(ClipRRect),
+      );
+      final size = tester.getSize(portada);
+      expect(size.height / size.width, closeTo(1.5, 0.03));
+      expect(tester.widget<Text>(find.text('Pokémon Émeraude')).maxLines, 2);
+
+      await tester.tap(find.byTooltip('Buscar en mi colección'));
+      await tester.pumpAndSettle();
+      await tester.enterText(_search, 'pokemon');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Mostrar vista compacta'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<CollectionGameTile>(pokemon).compact, isTrue);
+      expect(tester.widget<TextField>(_search).controller!.text, 'pokemon');
+      expect(find.text('Hades II'), findsNothing);
+      await _preview(tester, 'coleccion-compacta');
+
+      await tester.tap(find.text('Pokémon Émeraude'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<SessionsScreen>(find.byType(SessionsScreen))
+            .filtroVideojuegoId,
+        2,
+      );
+      app.router.pop();
+      await tester.pumpAndSettle();
+      expect(tester.widget<CollectionGameTile>(pokemon).compact, isTrue);
+      await tester.tap(find.byTooltip('Mostrar cuadrícula'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<CollectionGameTile>(pokemon).compact, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('el orden de la colección se combina con búsqueda y estado', (
     tester,
   ) async {
@@ -559,6 +606,60 @@ void main() {
       expect(find.text('4 h 25 min'), findsOneWidget);
       expect(find.text('Cyberpunk 2077'), findsOneWidget);
       await _preview(tester, 'estadisticas');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'el gráfico semanal muestra los juegos y el tiempo del día seleccionado',
+    (tester) async {
+      final now = DateTime.now();
+      final monday = DateTime(
+        now.year,
+        now.month,
+        now.day - now.weekday + 1,
+        10,
+      );
+      final repo = _Repository()
+        ..actividad.addAll([
+          ActividadJuego(videojuegoId: 1, minutosJugados: 35, fecha: monday),
+          ActividadJuego(videojuegoId: 1, minutosJugados: 15, fecha: monday),
+          ActividadJuego(videojuegoId: 2, minutosJugados: 20, fecha: monday),
+          ActividadJuego(
+            videojuegoId: 3,
+            minutosJugados: 200,
+            fecha: DateTime(monday.year, monday.month, monday.day - 1),
+          ),
+        ]);
+      await _start(tester, repo, size: const Size(360, 800));
+      await tester.tap(_tab(1));
+      await tester.pumpAndSettle();
+      final chart = find.byKey(const ValueKey('actividad-semanal'));
+      Finder inside(String text) =>
+          find.descendant(of: chart, matching: find.text(text));
+      expect(
+        find.descendant(
+          of: chart,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is InkWell &&
+                widget.key.toString().contains('actividad-dia-'),
+          ),
+        ),
+        findsNWidgets(7),
+      );
+      await tester.tap(find.byKey(const ValueKey('actividad-dia-0')));
+      await tester.pumpAndSettle();
+      expect(inside('1 h 10 min'), findsOneWidget);
+      expect(inside('Hades II'), findsOneWidget);
+      expect(inside('50 min'), findsOneWidget);
+      expect(inside('Pokémon Émeraude'), findsOneWidget);
+      expect(inside('Cyberpunk 2077'), findsNothing);
+      await _preview(tester, 'grafico-semanal');
+      await tester.tap(find.byKey(const ValueKey('actividad-dia-1')));
+      await tester.pumpAndSettle();
+      expect(inside('Sin sesiones registradas este día.'), findsOneWidget);
+      expect(inside('Hades II'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
