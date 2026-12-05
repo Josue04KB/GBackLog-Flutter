@@ -238,7 +238,7 @@ class GameRepositoryImpl implements GameRepository {
   }
 
   @override
-  Future<void> eliminarCuentaUsuario() async {
-    await _remoteService.deleteAccount();
+  Future<void> eliminarCuentaUsuario(String password) async {
+    await _remoteService.deleteAccount(password);
   }
 }

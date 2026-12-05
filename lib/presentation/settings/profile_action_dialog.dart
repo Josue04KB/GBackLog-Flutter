@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/errors/error_messages.dart';
 
+enum ProfilePasswordMode { none, current, replacement }
+
 /// Mantiene los campos y el estado de guardado hasta que termina la ruta.
 class ProfileActionDialog extends StatefulWidget {
   const ProfileActionDialog({
@@ -11,7 +13,7 @@ class ProfileActionDialog extends StatefulWidget {
     required this.confirmLabel,
     required this.icon,
     required this.onConfirm,
-    this.asksForPassword = false,
+    this.passwordMode = ProfilePasswordMode.none,
     this.destructive = false,
   });
 
@@ -19,7 +21,7 @@ class ProfileActionDialog extends StatefulWidget {
   final String description;
   final String confirmLabel;
   final IconData icon;
-  final bool asksForPassword;
+  final ProfilePasswordMode passwordMode;
   final bool destructive;
   final Future<String?> Function(String password) onConfirm;
 
@@ -82,6 +84,8 @@ class _ProfileActionDialogState extends State<ProfileActionDialog> {
         : dark
         ? const Color(0xFFB6A5FF)
         : const Color(0xFF6744D8);
+    final current = widget.passwordMode == ProfilePasswordMode.current;
+    final replacement = widget.passwordMode == ProfilePasswordMode.replacement;
 
     Widget passwordField({required bool confirmation}) => TextFormField(
       controller: confirmation ? _confirmation : _password,
@@ -89,14 +93,20 @@ class _ProfileActionDialogState extends State<ProfileActionDialog> {
       obscureText: _obscure,
       autocorrect: false,
       enableSuggestions: false,
-      textInputAction: confirmation
-          ? TextInputAction.done
-          : TextInputAction.next,
+      textInputAction: replacement && !confirmation
+          ? TextInputAction.next
+          : TextInputAction.done,
       onFieldSubmitted: confirmation ? (_) => _save() : null,
       autovalidateMode: AutovalidateMode.onUserInteraction,
       decoration: InputDecoration(
-        labelText: confirmation ? 'Confirmar contraseña' : 'Nueva contraseña',
-        helperText: confirmation ? null : 'Al menos 6 caracteres',
+        labelText: current
+            ? 'Contraseña actual'
+            : confirmation
+            ? 'Confirmar contraseña'
+            : 'Nueva contraseña',
+        helperText: replacement && !confirmation
+            ? 'Al menos 6 caracteres'
+            : null,
         helperMaxLines: 2,
         errorMaxLines: 3,
         filled: true,
@@ -127,6 +137,11 @@ class _ProfileActionDialogState extends State<ProfileActionDialog> {
               ),
       ),
       validator: (value) {
+        if (current) {
+          return value == null || value.isEmpty
+              ? 'Escribe tu contraseña actual.'
+              : null;
+        }
         if (confirmation) {
           return value != _password.text || (value?.isEmpty ?? true)
               ? 'Las contraseñas no coinciden.'
@@ -183,9 +198,11 @@ class _ProfileActionDialogState extends State<ProfileActionDialog> {
                       height: 1.5,
                     ),
                   ),
-                  if (widget.asksForPassword) ...[
+                  if (current || replacement) ...[
                     const SizedBox(height: 24),
                     passwordField(confirmation: false),
+                  ],
+                  if (replacement) ...[
                     const SizedBox(height: 18),
                     passwordField(confirmation: true),
                   ],

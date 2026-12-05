@@ -74,5 +74,5 @@ abstract class GameRepository {
     required String prefijo,
   });
   Future<void> actualizarAvatarUrl(String avatarUrl);
-  Future<void> eliminarCuentaUsuario();
+  Future<void> eliminarCuentaUsuario(String password);
 }

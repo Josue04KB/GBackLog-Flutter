@@ -555,11 +555,55 @@ class SupabaseRemoteService {
     }
   }
 
-  Future<void> deleteAccount() async {
+  Future<void> deleteAccount(String password) async {
+    final user = currentUser;
+    final email = user?.email;
+    if (user == null || email == null || email.isEmpty) {
+      throw const AppException('Vuelve a iniciar sesión para continuar.');
+    }
+    if (password.isEmpty) {
+      throw const AppException('Escribe tu contraseña actual.');
+    }
     try {
-      await _client.rpc('delete_user');
-      await _client.auth.signOut();
+      final confirmation = await _client.auth.signInWithPassword(
+        email: email,
+        password: password,
+      );
+      if (confirmation.user?.id != user.id || confirmation.session == null) {
+        throw const AppException(
+          'No pudimos verificar que sea la misma cuenta.',
+        );
+      }
+      await _client.rpc(
+        'delete_user_confirmed',
+        params: {'p_user_id': user.id},
+      );
+      try {
+        await _client.auth.signOut(scope: SignOutScope.local);
+      } catch (_) {
+        // El borrado ya se confirmó y el SDK limpia la sesión local primero.
+        if (_client.auth.currentSession != null) rethrow;
+      }
     } catch (error) {
+      if (error is AuthException &&
+          (error.code == 'invalid_credentials' ||
+              error.message.toLowerCase().contains(
+                'invalid login credentials',
+              ))) {
+        throw const AppException('La contraseña actual no es correcta.');
+      }
+      if (error is PostgrestException) {
+        if (error.message == 'recent_password_required') {
+          throw const AppException(
+            'Vuelve a confirmar tu contraseña para eliminar la cuenta.',
+          );
+        }
+        if (error.code == 'PGRST202') {
+          throw const AppException(
+            'La confirmación para eliminar cuentas aún no está habilitada en el servidor.',
+          );
+        }
+      }
       throw AppException(
         userMessage(
           error,

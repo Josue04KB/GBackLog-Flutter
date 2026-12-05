@@ -1,6 +1,6 @@
 # Configuración de Supabase
 
-Empieza aquí para saber qué archivo necesitas. Esta carpeta contiene **3 scripts
+Empieza aquí para saber qué archivo necesitas. Esta carpeta contiene **4 scripts
 SQL y 3 guías** de GameBacklog.
 
 **Si las funciones ya están configuradas y funcionan, no necesitas ejecutar
@@ -17,6 +17,7 @@ un APK.
 | Habilitar la edición de plataformas | [platform_edit.md](platform_edit.md) |
 | Instalar la función de edición de plataformas | [platform_edit.sql](platform_edit.sql) |
 | Guardar la lista «Jugar después» | [jugar_despues.sql](jugar_despues.sql) |
+| Pedir la contraseña antes de eliminar una cuenta | [confirmar_eliminacion_cuenta.sql](confirmar_eliminacion_cuenta.sql) |
 
 Los archivos `.md` se leen como instrucciones. Los `.sql` se copian al SQL
 Editor cuando la guía indica que hacen falta.
@@ -51,6 +52,18 @@ cada juego. Usa los mismos permisos de lectura y edición de la biblioteca.
 En la app, marca un juego pendiente, abre **Jugar después** y vuelve a cargar
 la colección para comprobar que se conserva. El juego sale de la lista cuando
 lo desmarcas o cuando cambias su estado a **En progreso** o **Completado**.
+
+## Confirmar la eliminación de cuenta
+
+Ejecuta [confirmar_eliminacion_cuenta.sql](confirmar_eliminacion_cuenta.sql) en
+**SQL Editor** y usa el APK actualizado. El script requiere la función existente
+`public.delete_user()`. Conserva su lógica de borrado, retira su acceso directo
+desde la app y habilita `delete_user_confirmed` con verificación de un inicio de
+sesión reciente por contraseña. Las versiones anteriores de la app necesitan
+actualizarse para poder eliminar cuentas.
+
+Comprueba primero que una contraseña incorrecta mantenga la cuenta intacta.
+Para probar un borrado exitoso, usa una cuenta de prueba que puedas perder.
 
 ## Editar y eliminar sesiones
 

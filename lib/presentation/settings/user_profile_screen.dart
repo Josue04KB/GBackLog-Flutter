@@ -71,7 +71,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     required String confirmLabel,
     required IconData icon,
     required Future<String?> Function(String password) onConfirm,
-    bool password = false,
+    ProfilePasswordMode passwordMode = ProfilePasswordMode.none,
     bool destructive = false,
     bool leavesAccount = false,
   }) async {
@@ -88,7 +88,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           description: description,
           confirmLabel: confirmLabel,
           icon: icon,
-          asksForPassword: password,
+          passwordMode: passwordMode,
           destructive: destructive,
           onConfirm: onConfirm,
         ),
@@ -382,7 +382,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                             'Elige una nueva clave para proteger tu cuenta.',
                         confirmLabel: 'Guardar contraseña',
                         icon: Icons.lock_reset_rounded,
-                        password: true,
+                        passwordMode: ProfilePasswordMode.replacement,
                         onConfirm: (value) async {
                           final ok = await settings.cambiarContrasena(value);
                           return ok
@@ -420,13 +420,14 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                       dangerAction: true,
                       onTap: () => _showAction(
                         title: '¿Eliminar cuenta?',
-                        description: 'Se eliminarán permanentemente tu perfil, tus videojuegos, tus sesiones registradas y tus plataformas personalizadas. Esta acción no se puede deshacer.',
+                        description: 'Confirma con tu contraseña actual para eliminar permanentemente la cuenta y sus datos.',
                         confirmLabel: 'Sí, eliminar cuenta',
                         icon: Icons.delete_forever_outlined,
+                        passwordMode: ProfilePasswordMode.current,
                         destructive: true,
                         leavesAccount: true,
-                        onConfirm: (_) async {
-                          final ok = await settings.eliminarCuenta();
+                        onConfirm: (password) async {
+                          final ok = await settings.eliminarCuenta(password);
                           return ok
                               ? null
                               : settings.errorMessage ??

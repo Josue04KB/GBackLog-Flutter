@@ -49,7 +49,8 @@ void main() {
   late Object responseBody;
   late int responseStatus;
   Object Function(HttpRequest)? respond;
-  late List<({String method, Uri uri, String body})> requests;
+  late List<({String method, Uri uri, String body, String? authorization})>
+  requests;
 
   setUp(() async {
     requests = [];
@@ -59,7 +60,12 @@ void main() {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
       final body = await utf8.decoder.bind(request).join();
-      requests.add((method: request.method, uri: request.uri, body: body));
+      requests.add((
+        method: request.method,
+        uri: request.uri,
+        body: body,
+        authorization: request.headers.value(HttpHeaders.authorizationHeader),
+      ));
       request.response.statusCode = responseStatus;
       request.response.headers.contentType = ContentType.json;
       request.response.write(
@@ -397,6 +403,64 @@ void main() {
       );
     },
   );
+
+  test('una contraseña actual incorrecta impide pedir el borrado', () async {
+    responseStatus = 400;
+    responseBody = {
+      'code': 'invalid_credentials',
+      'msg': 'Invalid login credentials',
+    };
+    await expectLater(
+      repository.eliminarCuentaUsuario('contraseña incorrecta'),
+      throwsA(
+        isA<Exception>().having(
+          (error) => error.toString(),
+          'mensaje',
+          'La contraseña actual no es correcta.',
+        ),
+      ),
+    );
+    expect(requests.single.uri.path, '/auth/v1/token');
+    expect(requests.single.uri.queryParameters['grant_type'], 'password');
+  });
+
+  test('verifica la contraseña con Auth y usa el nuevo token para confirmar el borrado', () async {
+    String part(Object json) =>
+        base64Url.encode(utf8.encode(jsonEncode(json))).replaceAll('=', '');
+    final expiry = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600;
+    final token =
+        '${part({'alg': 'HS256', 'typ': 'JWT'})}.${part({'sub': 'test-user', 'exp': expiry})}.c2ln';
+    respond = (request) {
+      if (request.uri.path == '/auth/v1/token') {
+        return {
+          'access_token': token,
+          'token_type': 'bearer',
+          'expires_in': 3600,
+          'refresh_token': 'test-refresh',
+          'user': {
+            'id': 'test-user',
+            'email': 'legacy@example.com',
+            'aud': 'authenticated',
+            'created_at': '2026-11-09T00:00:00Z',
+          },
+        };
+      }
+      return <String, dynamic>{};
+    };
+    await repository.eliminarCuentaUsuario(' ClaveDePrueba ');
+    expect(requests.map((request) => request.uri.path), [
+      '/auth/v1/token',
+      '/rest/v1/rpc/delete_user_confirmed',
+      '/auth/v1/logout',
+    ]);
+    expect(
+      jsonDecode(requests[0].body),
+      containsPair('password', ' ClaveDePrueba '),
+    );
+    expect(jsonDecode(requests[1].body), {'p_user_id': 'test-user'});
+    expect(requests[1].authorization, 'Bearer $token');
+    expect(repository.hasValidSession, isFalse);
+  });
 
   test(
     'fallo desconocido de base de datos no revela SQL ni detalles',

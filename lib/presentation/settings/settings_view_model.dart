@@ -170,13 +170,14 @@ class SettingsViewModel extends ChangeNotifier {
     }
   }
 
-  Future<bool> eliminarCuenta() async {
+  Future<bool> eliminarCuenta(String password) async {
+    if (_isLoading) return false;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      await _repository.eliminarCuentaUsuario();
+      await _repository.eliminarCuentaUsuario(password);
       _isLoading = false;
       notifyListeners();
       return true;

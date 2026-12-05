@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gamebacklog_cloud/core/errors/app_exception.dart';
 import 'package:gamebacklog_cloud/domain/repositories/game_repository.dart';
 import 'package:gamebacklog_cloud/presentation/auth/auth_view_model.dart';
 import 'package:gamebacklog_cloud/presentation/settings/settings_view_model.dart';
@@ -52,8 +53,11 @@ class _ProfileRepository implements GameRepository {
   }
 
   @override
-  Future<void> eliminarCuentaUsuario() async {
+  Future<void> eliminarCuentaUsuario(String password) async {
     deleteCalls++;
+    if (password != 'ClaveDePrueba') {
+      throw const AppException('La contraseña actual no es correcta.');
+    }
     if (pending != null) await pending!.future;
     if (fail) throw const SocketException('offline');
     loggedIn = false;
@@ -247,25 +251,45 @@ void main() {
     },
   );
 
-  testWidgets('eliminar cuenta muestra advertencia y no navega si falla', (
-    tester,
-  ) async {
-    final repo = _ProfileRepository()..fail = true;
-    final router = await _start(tester, repo);
-    await _tap(tester, 'Eliminar cuenta');
-    expect(
-      find.textContaining('Esta acción no se puede deshacer.'),
-      findsOneWidget,
-    );
-    await _tap(tester, 'Cancelar');
-    expect(repo.deleteCalls, 0);
-    await _tap(tester, 'Eliminar cuenta');
-    await _tap(tester, 'Sí, eliminar cuenta');
-    expect(find.textContaining('Revisa tu conexión'), findsOneWidget);
-    expect(router.routeInformationProvider.value.uri.path, '/perfil');
-    repo.fail = false;
-    await _tap(tester, 'Sí, eliminar cuenta');
-    expect(router.routeInformationProvider.value.uri.path, '/login');
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'eliminar cuenta exige una sola contraseña actual y permite reintentar',
+    (tester) async {
+      final repo = _ProfileRepository();
+      final router = await _start(tester, repo);
+      await _tap(tester, 'Eliminar cuenta');
+      expect(
+        find.textContaining('Confirma con tu contraseña actual'),
+        findsOneWidget,
+      );
+      await _tap(tester, 'Cancelar');
+      expect(repo.deleteCalls, 0);
+      await _tap(tester, 'Eliminar cuenta');
+      final field = find.byType(TextFormField);
+      expect(field, findsOneWidget);
+      expect(find.text('Contraseña actual'), findsOneWidget);
+      expect(
+        tester.widget<EditableText>(find.byType(EditableText)).obscureText,
+        isTrue,
+      );
+      await _tap(tester, 'Sí, eliminar cuenta');
+      expect(find.text('Escribe tu contraseña actual.'), findsOneWidget);
+      expect(repo.deleteCalls, 0);
+      await tester.enterText(field, 'Clave errónea');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(repo.deleteCalls, 0);
+      await _tap(tester, 'Sí, eliminar cuenta');
+      expect(find.text('La contraseña actual no es correcta.'), findsOneWidget);
+      expect(router.routeInformationProvider.value.uri.path, '/perfil');
+      repo.fail = true;
+      await tester.enterText(field, 'ClaveDePrueba');
+      await _tap(tester, 'Sí, eliminar cuenta');
+      expect(find.textContaining('Revisa tu conexión'), findsOneWidget);
+      expect(router.routeInformationProvider.value.uri.path, '/perfil');
+      repo.fail = false;
+      await _tap(tester, 'Sí, eliminar cuenta');
+      expect(router.routeInformationProvider.value.uri.path, '/login');
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

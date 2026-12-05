@@ -16,7 +16,7 @@ Supabase para la autenticación, los datos y el almacenamiento de imágenes.
 - Edición de juegos, plataformas y pósteres.
 - Registro, edición y eliminación de sesiones con minutos jugados y notas.
 - Consulta del tiempo acumulado y del número de sesiones de cada juego.
-- Perfil de usuario con foto, cambio de contraseña y eliminación de cuenta.
+- Perfil de usuario con foto, cambio de contraseña y eliminación de cuenta con confirmación de contraseña.
 - Tema claro y oscuro.
 - Actualización al deslizar hacia abajo en biblioteca, estadísticas, catálogo,
   sesiones, configuración y perfil, conservando el contenido si falla la conexión.
@@ -64,6 +64,7 @@ Consulta las guías de configuración de cada módulo:
 - [Permisos para editar y eliminar sesiones](supabase/README.md).
 - [Edición de plataformas](supabase/platform_edit.md).
 - [Activación de Jugar después](supabase/README.md#activar-jugar-después).
+- [Confirmación para eliminar cuentas](supabase/README.md#confirmar-la-eliminación-de-cuenta).
 
 Los scripts de la carpeta `supabase/` se aplican manualmente y trabajan sobre
 tablas existentes; no incluyen el esquema completo para crear una base de datos
