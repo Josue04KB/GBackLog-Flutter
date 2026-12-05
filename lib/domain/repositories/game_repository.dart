@@ -38,6 +38,7 @@ abstract class GameRepository {
     required String imagenUrl,
   });
   Future<void> eliminarVideojuego(int id);
+  Future<bool> marcarJugarDespues(int id, bool marcado);
 
   Future<List<SesionJuego>> getSesiones({int? videojuegoId});
   Future<List<ActividadJuego>> getActividad();

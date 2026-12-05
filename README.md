@@ -7,7 +7,8 @@ Supabase para la autenticación, los datos y el almacenamiento de imágenes.
 ## Funcionalidades
 
 - Registro con nombre de usuario, correo y contraseña.
-- Biblioteca personal con búsqueda por título y filtros por estado.
+- Biblioteca personal con búsqueda por título, filtros por estado y orden por nombre o actividad.
+- Lista «Jugar después» para guardar juegos pendientes.
 - Acceso directo para registrar una sesión en los juegos en progreso con actividad reciente.
 - Estadísticas por semana, mes y todo el historial, con tiempo jugado y ranking de juegos.
 - Búsqueda por título en el catálogo, con acceso directo a los juegos que ya están en tu colección.
@@ -61,6 +62,7 @@ Consulta las guías de configuración de cada módulo:
 - [Registro y perfiles de usuario](supabase/registration.md).
 - [Permisos para editar y eliminar sesiones](supabase/README.md).
 - [Edición de plataformas](supabase/platform_edit.md).
+- [Activación de Jugar después](supabase/README.md#activar-jugar-después).
 
 Los scripts de la carpeta `supabase/` se aplican manualmente y trabajan sobre
 tablas existentes; no incluyen el esquema completo para crear una base de datos

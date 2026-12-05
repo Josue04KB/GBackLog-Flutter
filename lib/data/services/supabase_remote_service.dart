@@ -135,20 +135,57 @@ class SupabaseRemoteService {
         throw const AppException('Vuelve a iniciar sesión para continuar.');
       }
 
-      return await _fetchAll(
+      Future<JsonList> fetch(String columns) => _fetchAll(
         _client
             .from('videojuegos')
-            .select(_gameColumns)
+            .select(columns)
             .eq('user_id', userId)
             .order('creado_en', ascending: false)
             .order('id', ascending: false),
       );
+      try {
+        return await fetch('$_gameColumns,jugar_despues');
+      } on PostgrestException catch (error) {
+        if (!_faltaJugarDespues(error)) rethrow;
+        return await fetch(_gameColumns);
+      }
     } catch (error) {
       throw AppException(
         userMessage(
           error,
           fallback: 'No pudimos cargar tu colección. Inténtalo de nuevo.',
         ),
+      );
+    }
+  }
+
+  bool _faltaJugarDespues(PostgrestException error) =>
+      (error.code == '42703' || error.code == 'PGRST204') &&
+      error.message.contains('jugar_despues');
+
+  Future<bool> setJugarDespues(int id, bool marcado) async {
+    final userId = currentUser?.id;
+    if (userId == null) {
+      throw const AppException('Vuelve a iniciar sesión para continuar.');
+    }
+    try {
+      final rows = await _client
+          .from('videojuegos')
+          .update({'jugar_despues': marcado})
+          .eq('id', id)
+          .eq('user_id', userId)
+          .eq('estado', 'Pendiente')
+          .select('jugar_despues');
+      if (rows.isEmpty) {
+        throw const AppException(
+          'No pudimos actualizar la marca. Actualiza tu colección y comprueba que el juego siga pendiente.',
+        );
+      }
+      return rows.single['jugar_despues'] as bool;
+    } on PostgrestException catch (error) {
+      if (!_faltaJugarDespues(error)) rethrow;
+      throw const AppException(
+        'La lista Jugar después todavía no está habilitada en el servidor.',
       );
     }
   }

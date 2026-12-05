@@ -1,6 +1,6 @@
 # Configuración de Supabase
 
-Empieza aquí para saber qué archivo necesitas. Esta carpeta contiene **2 scripts
+Empieza aquí para saber qué archivo necesitas. Esta carpeta contiene **3 scripts
 SQL y 3 guías** de GameBacklog.
 
 **Si las funciones ya están configuradas y funcionan, no necesitas ejecutar
@@ -16,6 +16,7 @@ un APK.
 | Revisar el registro con nombre de usuario | [registration.md](registration.md) |
 | Habilitar la edición de plataformas | [platform_edit.md](platform_edit.md) |
 | Instalar la función de edición de plataformas | [platform_edit.sql](platform_edit.sql) |
+| Guardar la lista «Jugar después» | [jugar_despues.sql](jugar_despues.sql) |
 
 Los archivos `.md` se leen como instrucciones. Los `.sql` se copian al SQL
 Editor cuando la guía indica que hacen falta.
@@ -40,6 +41,16 @@ trabajan sobre tablas existentes. Tampoco incluye la creación del bucket
 Si aparece un error, conserva su texto y revisa la sección de problemas. Si el
 editor informa que la transacción está abortada, ejecuta `rollback;` antes de
 reintentar el script completo. No continúes ejecutando solo las líneas restantes.
+
+## Activar Jugar después
+
+Ejecuta una vez [jugar_despues.sql](jugar_despues.sql) en el **SQL Editor**.
+El script agrega una columna a `public.videojuegos` para guardar la marca de
+cada juego. Usa los mismos permisos de lectura y edición de la biblioteca.
+
+En la app, marca un juego pendiente, abre **Jugar después** y vuelve a cargar
+la colección para comprobar que se conserva. El juego sale de la lista cuando
+lo desmarcas o cuando cambias su estado a **En progreso** o **Completado**.
 
 ## Editar y eliminar sesiones
 

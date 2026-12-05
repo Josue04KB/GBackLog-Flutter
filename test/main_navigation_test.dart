@@ -74,6 +74,13 @@ class _Repository implements GameRepository {
   }
 
   @override
+  Future<bool> marcarJugarDespues(int id, bool marcado) async {
+    final index = games.indexWhere((juego) => juego.id == id);
+    games[index] = games[index].conMarcaJugarDespues(marcado);
+    return marcado;
+  }
+
+  @override
   Future<List<Plataforma>> getPlataformas() async => [
     Plataforma(
       id: 1,
@@ -315,6 +322,119 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Jugar después guarda solo pendientes y permite quitarlos de la lista',
+    (tester) async {
+      final repo = _Repository();
+      await _start(tester, repo);
+      final marcador = find.byKey(const ValueKey('jugar-despues-2'));
+      expect(find.byKey(const ValueKey('jugar-despues-1')), findsNothing);
+      await tester.tap(marcador);
+      await tester.pumpAndSettle();
+      expect(repo.games[1].jugarDespues, isTrue);
+
+      final lista = find.byTooltip('Jugar después');
+      expect(find.text('Jugar después'), findsNothing);
+      await tester.tap(lista);
+      await tester.pumpAndSettle();
+      expect(find.text('Pokémon Émeraude'), findsOneWidget);
+      expect(find.text('Hades II'), findsNothing);
+      expect(find.text('Cyberpunk 2077'), findsNothing);
+      await _preview(tester, 'jugar-despues');
+
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 400));
+      await tester.pumpAndSettle();
+      expect(repo.collectionLoads, 2);
+      expect(tester.widget<IconButton>(marcador).isSelected, isTrue);
+      await tester.tap(marcador);
+      await tester.pumpAndSettle();
+      expect(repo.games[1].jugarDespues, isFalse);
+      expect(find.text('Tu lista está vacía'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('el orden de la colección se combina con búsqueda y estado', (
+    tester,
+  ) async {
+    final repo = _Repository();
+    for (final (id, title, status) in [
+      (4, 'Hades Alpha', 'En progreso'),
+      (5, 'Hades Beta', 'En progreso'),
+      (6, 'Hades Clásico', 'Completado'),
+      (7, 'Hollow Knight', 'En progreso'),
+    ]) {
+      repo.games.add(
+        Videojuego(
+          id: id,
+          titulo: title,
+          genero: 'Acción',
+          estado: status,
+          plataforma: 'PC',
+        ),
+      );
+    }
+    repo.actividad.addAll([
+      ActividadJuego(
+        videojuegoId: 4,
+        minutosJugados: 80,
+        fecha: DateTime(2026, 12, 2),
+      ),
+      ActividadJuego(
+        videojuegoId: 1,
+        minutosJugados: 45,
+        fecha: DateTime(2026, 12, 1),
+      ),
+      ActividadJuego(
+        videojuegoId: 1,
+        minutosJugados: 45,
+        fecha: DateTime(2026, 11, 30),
+      ),
+    ]);
+    await _start(tester, repo);
+    final buscar = find.byTooltip('Buscar en mi colección');
+    final ordenar = find.byTooltip('Ordenar colección');
+    expect(tester.getCenter(ordenar).dy, tester.getCenter(buscar).dy);
+    expect(
+      tester.getCenter(ordenar).dx,
+      greaterThan(tester.getCenter(buscar).dx),
+    );
+    expect(find.text('Ordenar'), findsNothing);
+    await tester.tap(buscar);
+    await tester.pumpAndSettle();
+    await tester.enterText(_search, 'hades');
+    await tester.tap(find.text('En progreso').first);
+    await tester.pumpAndSettle();
+
+    Future<void> verificar(String opcion, List<String> titulos) async {
+      await tester.tap(find.byTooltip('Ordenar colección'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.ancestor(
+          of: find.text(opcion),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is CheckedPopupMenuItem,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final primero = tester.getTopLeft(find.text(titulos[0]));
+      final segundo = tester.getTopLeft(find.text(titulos[1]));
+      final tercero = tester.getTopLeft(find.text(titulos[2]));
+      expect(primero.dy, segundo.dy);
+      expect(primero.dx, lessThan(segundo.dx));
+      expect(tercero.dy, greaterThan(segundo.dy));
+    }
+
+    await verificar('Última sesión', ['Hades Alpha', 'Hades II', 'Hades Beta']);
+    await verificar('Más jugados', ['Hades II', 'Hades Alpha', 'Hades Beta']);
+    await verificar('Nombre (A–Z)', ['Hades Alpha', 'Hades Beta', 'Hades II']);
+    expect(tester.widget<TextField>(_search).controller!.text, 'hades');
+    expect(find.text('Hades Clásico'), findsNothing);
+    expect(find.text('Hollow Knight'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'Explorar conserva sus juegos al fallar otra página y permite reintentar',

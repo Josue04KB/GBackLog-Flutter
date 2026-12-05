@@ -17,6 +17,19 @@ import '../sessions/session_navigation.dart';
 import '../widgets/ui_state.dart';
 import 'catalog_view_model.dart';
 
+enum _OrdenColeccion {
+  recientes('Añadidos recientemente'),
+  ultimaSesion('Última sesión'),
+  masJugados('Más jugados'),
+  nombre('Nombre (A–Z)');
+
+  const _OrdenColeccion(this.label);
+
+  final String label;
+
+  bool get usaActividad => this == ultimaSesion || this == masJugados;
+}
+
 class CatalogScreen extends StatefulWidget {
   const CatalogScreen({super.key});
 
@@ -26,7 +39,70 @@ class CatalogScreen extends StatefulWidget {
 
 class _CatalogScreenState extends State<CatalogScreen> {
   final _searchController = TextEditingController();
+  final _scrollController = ScrollController();
   bool _searchOpen = false;
+  _OrdenColeccion _orden = _OrdenColeccion.recientes;
+
+  Future<void> _cambiarMarca(Videojuego juego) async {
+    final catalogo = context.read<CatalogViewModel>();
+    final ok = await catalogo.marcarJugarDespues(juego.id, !juego.jugarDespues);
+    if (!mounted || ok || catalogo.errorMessage == null) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(catalogo.errorMessage!)));
+  }
+
+  Future<void> _cambiarOrden(_OrdenColeccion orden) async {
+    if (_scrollController.hasClients) _scrollController.jumpTo(0);
+    setState(() => _orden = orden);
+    if (!orden.usaActividad) return;
+
+    final actividad = context.read<ActividadViewModel>();
+    if (actividad.sesiones != null) return;
+    final ok = await actividad.cargar();
+    if (!mounted || ok || _orden != orden || actividad.error == null) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(actividad.error!)));
+  }
+
+  void _ordenar(List<Videojuego> juegos) {
+    if (_orden == _OrdenColeccion.recientes) return;
+
+    final valores = <int, int>{};
+    if (_orden.usaActividad) {
+      final sesiones = context
+          .select<ActividadViewModel, List<ActividadJuego>?>(
+            (vm) => vm.sesiones,
+          );
+      for (final sesion in sesiones ?? const <ActividadJuego>[]) {
+        final id = sesion.videojuegoId;
+        if (_orden == _OrdenColeccion.masJugados) {
+          valores[id] = (valores[id] ?? 0) + sesion.minutosJugados;
+        } else {
+          final fecha = sesion.fecha.microsecondsSinceEpoch;
+          final previa = valores[id];
+          if (previa == null || fecha > previa) valores[id] = fecha;
+        }
+      }
+    }
+
+    // Coloca la ñ después de las palabras con n y antes de la o.
+    final nombres = {
+      for (final juego in juegos)
+        juego.id: normalizarTitulo(juego.titulo).replaceAll('ñ', 'n\uFFFF'),
+    };
+    juegos.sort((a, b) {
+      final valorA = valores[a.id];
+      final valorB = valores[b.id];
+      if (valorA != null && valorB != null) {
+        final porActividad = valorB.compareTo(valorA);
+        if (porActividad != 0) return porActividad;
+      } else if (valorA != null || valorB != null) {
+        return valorA == null ? 1 : -1;
+      }
+      final porNombre = nombres[a.id]!.compareTo(nombres[b.id]!);
+      return porNombre != 0 ? porNombre : a.id.compareTo(b.id);
+    });
+  }
 
   void _toggleSearch() {
     setState(() {
@@ -41,6 +117,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   @override
   void dispose() {
     _searchController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -102,6 +179,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
         ? const Color(0xFF9E9EAB)
         : Colors.grey.shade600;
     final totalJuegos = catalogVm.videojuegos.length;
+    final viendoJugarDespues =
+        catalogVm.filtroEstado == CatalogViewModel.filtroJugarDespues;
 
     return Scaffold(
       backgroundColor: bgColor,
@@ -157,6 +236,26 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     ),
                     onPressed: _toggleSearch,
                   ),
+                  PopupMenuButton<_OrdenColeccion>(
+                    tooltip: 'Ordenar colección',
+                    initialValue: _orden,
+                    onSelected: _cambiarOrden,
+                    icon: Icon(
+                      Icons.sort_rounded,
+                      size: 26,
+                      color: _orden == _OrdenColeccion.recientes
+                          ? textColor
+                          : Theme.of(context).colorScheme.primary,
+                    ),
+                    itemBuilder: (context) => [
+                      for (final orden in _OrdenColeccion.values)
+                        CheckedPopupMenuItem(
+                          value: orden,
+                          checked: orden == _orden,
+                          child: Text(orden.label),
+                        ),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -164,9 +263,35 @@ class _CatalogScreenState extends State<CatalogScreen> {
             // --- Subtítulo ---
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Text(
-                '$totalJuegos juegos en tu colección',
-                style: TextStyle(color: subtextColor, fontSize: 15),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '$totalJuegos juegos en tu colección',
+                      style: TextStyle(color: subtextColor, fontSize: 15),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    tooltip: CatalogViewModel.filtroJugarDespues,
+                    isSelected: viendoJugarDespues,
+                    icon: Icon(Icons.bookmark_border_rounded, color: textColor),
+                    selectedIcon: Icon(
+                      Icons.bookmark_rounded,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    onPressed: () {
+                      if (_scrollController.hasClients) {
+                        _scrollController.jumpTo(0);
+                      }
+                      catalogVm.cambiarFiltro(
+                        viendoJugarDespues
+                            ? 'Todos'
+                            : CatalogViewModel.filtroJugarDespues,
+                      );
+                    },
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 16),
@@ -219,7 +344,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 ),
               ),
 
-            // --- Filtros horizontales ---
+            // --- Filtros ---
             SizedBox(
               height: 40,
               child: ListView.separated(
@@ -298,6 +423,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
   }
 
   Widget _buildBody(CatalogViewModel vm, bool isDark, Color textColor) {
+    final viendoJugarDespues =
+        vm.filtroEstado == CatalogViewModel.filtroJugarDespues;
     switch (vm.state) {
       case ViewState.loading:
         return RefreshPlaceholder(
@@ -349,6 +476,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
         );
 
       case ViewState.empty:
+        if (viendoJugarDespues) return _listaJugarDespuesVacia();
         return RefreshPlaceholder(
           child: Center(
             child: Text(
@@ -367,6 +495,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
             .where((juego) => normalizarTitulo(juego.titulo).contains(query))
             .toList();
         if (lista.isEmpty) {
+          if (viendoJugarDespues && query.isEmpty) {
+            return _listaJugarDespuesVacia();
+          }
           return RefreshPlaceholder(
             child: Center(
               child: Text(
@@ -383,10 +514,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
           );
         }
 
+        _ordenar(lista);
         return LayoutBuilder(
           builder: (context, constraints) {
             final crossAxisCount = constraints.maxWidth > 700 ? 4 : 2;
             return CustomScrollView(
+              controller: _scrollController,
               physics: AppRefresh.physics,
               slivers: [
                 if (!_searchOpen && vm.filtroEstado == 'Todos')
@@ -404,7 +537,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     ),
                     itemCount: lista.length,
                     itemBuilder: (_, index) =>
-                        _buildGameCard(lista[index], isDark),
+                        _buildGameCard(lista[index], isDark, vm.guardandoJuego),
                   ),
                 ),
               ],
@@ -414,11 +547,40 @@ class _CatalogScreenState extends State<CatalogScreen> {
     }
   }
 
-  Widget _buildGameCard(Videojuego juego, bool isDark) {
+  Widget _listaJugarDespuesVacia() {
+    final theme = Theme.of(context);
+    return RefreshPlaceholder(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.bookmark_border_rounded,
+                size: 36,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(height: 10),
+              Text('Tu lista está vacía', style: theme.textTheme.titleMedium),
+              const SizedBox(height: 6),
+              const Text(
+                'Marca un juego pendiente con el ícono de marcador para verlo aquí.',
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGameCard(Videojuego juego, bool isDark, bool guardandoJuego) {
     final imageUrl = (juego.imagenUrl != null && juego.imagenUrl!.isNotEmpty)
         ? juego.imagenUrl!
         : _portadaPorDefecto(juego.titulo);
     final statusColor = _colorPorEstado(juego.estado);
+    final pendiente = juego.estado == 'Pendiente';
 
     return GestureDetector(
       onTap: () => abrirSesiones(context, juego),
@@ -464,25 +626,55 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   Positioned(
                     top: 8,
                     right: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.75),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        juego.plataforma,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
+                    left: pendiente ? 54 : 8,
+                    child: Align(
+                      alignment: Alignment.topRight,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.75),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          juego.plataforma,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ),
                   ),
+                  if (pendiente)
+                    Positioned(
+                      top: 2,
+                      left: 2,
+                      child: IconButton.filled(
+                        key: ValueKey('jugar-despues-${juego.id}'),
+                        tooltip: juego.jugarDespues
+                            ? 'Quitar de Jugar después'
+                            : 'Marcar para jugar después',
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.black.withValues(alpha: 0.78),
+                          foregroundColor: juego.jugarDespues
+                              ? const Color(0xFFD2C5FF)
+                              : Colors.white,
+                        ),
+                        iconSize: 21,
+                        isSelected: juego.jugarDespues,
+                        icon: const Icon(Icons.bookmark_border_rounded),
+                        selectedIcon: const Icon(Icons.bookmark_rounded),
+                        onPressed: guardandoJuego
+                            ? null
+                            : () => _cambiarMarca(juego),
+                      ),
+                    ),
                 ],
               ),
             ),

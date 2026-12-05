@@ -31,6 +31,7 @@ class Videojuego {
   final String estado;
   final String plataforma;
   final String? imagenUrl;
+  final bool jugarDespues;
 
   Videojuego({
     required this.id,
@@ -39,7 +40,18 @@ class Videojuego {
     required this.estado,
     required this.plataforma,
     this.imagenUrl,
+    this.jugarDespues = false,
   });
+
+  Videojuego conMarcaJugarDespues(bool marcado) => Videojuego(
+    id: id,
+    titulo: titulo,
+    genero: genero,
+    estado: estado,
+    plataforma: plataforma,
+    imagenUrl: imagenUrl,
+    jugarDespues: marcado,
+  );
 
   factory Videojuego.fromJson(Map<String, dynamic> json) {
     return Videojuego(
@@ -49,6 +61,7 @@ class Videojuego {
       estado: json['estado'] as String,
       plataforma: (json['plataforma'] as String?) ?? 'PC',
       imagenUrl: json['imagen_url'] as String?,
+      jugarDespues: json['jugar_despues'] == true,
     );
   }
 }

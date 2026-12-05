@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../core/errors/app_exception.dart';
 import '../../core/errors/error_messages.dart';
 import '../../domain/models/game_models.dart';
 import '../../domain/repositories/game_repository.dart';
@@ -7,6 +8,7 @@ import '../widgets/ui_state.dart';
 
 class CatalogViewModel extends ChangeNotifier {
   CatalogViewModel(this._repository);
+  static const filtroJugarDespues = 'Jugar después';
   final GameRepository _repository;
 
   ViewState _state = ViewState.loading;
@@ -40,10 +42,16 @@ class CatalogViewModel extends ChangeNotifier {
   bool get hasMoreCatalogo => _hasMoreCatalogo;
   bool get loadingMoreCatalogo => _loadingMore;
   String get busquedaCatalogo => _busquedaCatalogo;
+  bool get guardandoJuego => _savingGame;
 
-  List<Videojuego> get videojuegosFiltrados => _filtroEstado == 'Todos'
-      ? _videojuegos
-      : _videojuegos.where((juego) => juego.estado == _filtroEstado).toList();
+  List<Videojuego> get videojuegosFiltrados => switch (_filtroEstado) {
+    'Todos' => _videojuegos,
+    filtroJugarDespues =>
+      _videojuegos
+          .where((juego) => juego.estado == 'Pendiente' && juego.jugarDespues)
+          .toList(),
+    _ => _videojuegos.where((juego) => juego.estado == _filtroEstado).toList(),
+  };
 
   void cambiarFiltro(String nuevoFiltro) {
     if (_filtroEstado == nuevoFiltro) return;
@@ -235,10 +243,27 @@ class CatalogViewModel extends ChangeNotifier {
                   imagenUrl: nuevaImagenUrl.trim().isEmpty
                       ? null
                       : nuevaImagenUrl.trim(),
+                  jugarDespues:
+                      nuevoEstado == 'Pendiente' && juego.jugarDespues,
                 ),
         )
         .toList();
   }, 'No pudimos actualizar el juego. Inténtalo de nuevo.');
+
+  Future<bool> marcarJugarDespues(int id, bool marcado) =>
+      _modificarJuego(() async {
+        final juego = _videojuegos.where((juego) => juego.id == id).firstOrNull;
+        if (juego == null || juego.estado != 'Pendiente') {
+          throw const AppException('Solo puedes marcar juegos pendientes.');
+        }
+        final guardado = await _repository.marcarJugarDespues(id, marcado);
+        return _videojuegos
+            .map(
+              (juego) =>
+                  juego.id == id ? juego.conMarcaJugarDespues(guardado) : juego,
+            )
+            .toList();
+      }, 'No pudimos actualizar tu lista Jugar después. Inténtalo de nuevo.');
 
   Future<bool> borrarVideojuego(int id) => _modificarJuego(
     () async {
@@ -305,6 +330,7 @@ class CatalogViewModel extends ChangeNotifier {
                   estado: juego.estado,
                   plataforma: plataforma.nombre,
                   imagenUrl: juego.imagenUrl,
+                  jugarDespues: juego.jugarDespues,
                 ),
         ),
       );

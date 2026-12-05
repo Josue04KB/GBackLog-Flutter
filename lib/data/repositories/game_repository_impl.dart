@@ -168,6 +168,10 @@ class GameRepositoryImpl implements GameRepository {
   }
 
   @override
+  Future<bool> marcarJugarDespues(int id, bool marcado) =>
+      _remoteService.setJugarDespues(id, marcado);
+
+  @override
   Future<List<ActividadJuego>> getActividad() async {
     final rows = await _remoteService.fetchActividad();
     return rows.map(ActividadJuego.fromJson).toList();

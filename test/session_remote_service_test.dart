@@ -168,6 +168,51 @@ void main() {
   );
 
   test(
+    'la biblioteca sigue disponible si todavía no se agregó jugar_despues',
+    () async {
+      respond = (request) {
+        if (request.uri.queryParameters['select']!.contains('jugar_despues')) {
+          request.response.statusCode = 400;
+          return {
+            'code': '42703',
+            'message': 'column videojuegos.jugar_despues does not exist',
+            'details': null,
+            'hint': null,
+          };
+        }
+        request.response.headers.set('content-range', '0-0/1');
+        return [gameRow(7)];
+      };
+      final games = await repository.getVideojuegos();
+      expect(requests, hasLength(2));
+      expect(games.single.id, 7);
+      expect(games.single.jugarDespues, isFalse);
+    },
+  );
+
+  test(
+    'la marca de Jugar después actualiza solo un pendiente de la propia cuenta',
+    () async {
+      responseBody = [
+        {'jugar_despues': true},
+      ];
+      expect(await repository.marcarJugarDespues(7, true), isTrue);
+      final request = requests.single;
+      expect(request.method, 'PATCH');
+      expect(request.uri.queryParameters, containsPair('id', 'eq.7'));
+      expect(
+        request.uri.queryParameters,
+        containsPair('user_id', 'eq.test-user'),
+      );
+      expect(
+        request.uri.queryParameters,
+        containsPair('estado', 'eq.Pendiente'),
+      );
+      expect(jsonDecode(request.body), {'jugar_despues': true});
+    },
+  );
+
+  test(
     'Explorar respeta rango y detecta la última página usando el conteo',
     () async {
       respond = (request) {
