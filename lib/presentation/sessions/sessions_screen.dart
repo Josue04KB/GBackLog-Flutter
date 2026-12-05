@@ -19,6 +19,7 @@ import '../catalog/catalog_view_model.dart';
 import '../widgets/ui_state.dart';
 import 'new_session_sheet.dart';
 import 'delete_session_dialog.dart';
+import 'session_history.dart';
 import 'session_view_model.dart';
 
 class SessionsScreen extends StatefulWidget {
@@ -387,36 +388,37 @@ class _SessionsScreenState extends State<SessionsScreen> {
   }
 
   Widget _buildPosterImage(String imagePath, bool isDark) {
-    final isUrl = imagePath.startsWith('http');
-    if (isUrl) {
-      return AppNetworkImage(
-        imagePath,
-        width: 105,
-        height: 145,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => _buildFallbackBox(isDark),
-      );
-    } else {
-      return Image.file(
-        File(imagePath),
-        cacheWidth: imageDecodeWidth(context, 145),
-        width: 105,
-        height: 145,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => _buildFallbackBox(isDark),
-      );
-    }
-  }
-
-  Widget _buildFallbackBox(bool isDark) {
-    return Container(
-      width: 105,
-      height: 145,
-      color: isDark ? const Color(0xFF282538) : Colors.grey.shade200,
-      child: Icon(
-        Icons.videogame_asset,
-        color: isDark ? Colors.white38 : Colors.grey,
-        size: 40,
+    const width = 58.0;
+    const height = 82.0;
+    const fit = BoxFit.cover;
+    return SizedBox(
+      width: width,
+      height: height,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ColoredBox(
+            color: isDark ? const Color(0xFF282538) : Colors.grey.shade200,
+            child: Icon(
+              Icons.videogame_asset_outlined,
+              color: isDark ? Colors.white38 : Colors.grey,
+              size: 26,
+            ),
+          ),
+          if (imagePath.startsWith('http'))
+            AppNetworkImage(
+              imagePath,
+              fit: fit,
+              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            )
+          else
+            Image.file(
+              File(imagePath),
+              cacheWidth: imageDecodeWidth(context, width),
+              fit: fit,
+              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            ),
+        ],
       ),
     );
   }
@@ -428,9 +430,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final bgColor = isDark ? const Color(0xFF0D0C14) : Colors.grey.shade100;
-    final cardBg = isDark ? const Color(0xFF181624) : Colors.white;
     final textColor = isDark ? Colors.white : Colors.black87;
-    final subtextColor = isDark ? Colors.white70 : Colors.black54;
 
     Videojuego? juegoActual;
     if (widget.filtroVideojuegoId != null) {
@@ -459,6 +459,9 @@ class _SessionsScreenState extends State<SessionsScreen> {
 
     final totalSesiones = sessionVm.sesiones.length;
     final totalMinutos = sessionVm.totalMinutos;
+    final VoidCallback? registrar = sessionVm.isSubmitting
+        ? null
+        : () => _mostrarDialogoNuevaSesion(juegoActual);
 
     return Scaffold(
       backgroundColor: bgColor,
@@ -529,257 +532,89 @@ class _SessionsScreenState extends State<SessionsScreen> {
             ),
         ],
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: isDark
-                  ? []
-                  : [
-                      const BoxShadow(
-                        color: Colors.black12,
-                        blurRadius: 6,
-                        offset: Offset(0, 3),
-                      ),
-                    ],
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: _buildPosterImage(imagenMostrar, isDark),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        tituloMostrar,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: textColor,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF7C5CFF)
-                                  .withValues(alpha: 0.18),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              plataformaMostrar,
-                              style: const TextStyle(
-                                color: Color(0xFF7C5CFF),
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              estadoMostrar,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: subtextColor,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 10,
-                                horizontal: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? const Color(0xFF100F18)
-                                    : Colors.grey.shade100,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Column(
-                                children: [
-                                  const Icon(
-                                    Icons.timer_outlined,
-                                    color: Color(0xFF7C5CFF),
-                                    size: 20,
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    _formatearTiempoTotal(totalMinutos),
-                                    style: TextStyle(
-                                      color: textColor,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                  Text(
-                                    'Tiempo jugado',
-                                    style: TextStyle(
-                                      color: subtextColor,
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 10,
-                                horizontal: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? const Color(0xFF100F18)
-                                    : Colors.grey.shade100,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Column(
-                                children: [
-                                  const Icon(
-                                    Icons.history_edu,
-                                    color: Color(0xFF26A69A),
-                                    size: 20,
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '$totalSesiones',
-                                    style: TextStyle(
-                                      color: textColor,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                  Text(
-                                    'Sesiones',
-                                    style: TextStyle(
-                                      color: subtextColor,
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-            child: Text(
-              'Sesiones registradas',
-              style: TextStyle(
-                color: textColor,
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
+      // El teclado del formulario ya ajusta su propia ruta.
+      resizeToAvoidBottomInset: false,
+      body: AppRefresh(
+        onRefresh: () async {
+          if (sessionVm.isSubmitting) return;
+          await Future.wait<Object?>([
+            catalogVm.cargarMaestros(),
+            sessionVm.cargarSesiones(videojuegoId: widget.filtroVideojuegoId),
+          ]);
+          final error = sessionVm.errorMessage ?? catalogVm.errorMessage;
+          if (error != null) throw AppException(error);
+        },
+        child: CustomScrollView(
+          physics: AppRefresh.physics,
+          slivers: [
+            SliverToBoxAdapter(
+              child: SessionOverview(
+                cover: _buildPosterImage(imagenMostrar, isDark),
+                platform: plataformaMostrar,
+                status: estadoMostrar,
+                duration: _formatearTiempoTotal(totalMinutos),
+                sessionCount: totalSesiones,
               ),
             ),
-          ),
-
-          Expanded(
-            child: AppRefresh(
-              onRefresh: () async {
-                if (sessionVm.isSubmitting) return;
-                await Future.wait<Object?>([
-                  catalogVm.cargarMaestros(),
-                  sessionVm.cargarSesiones(
-                    videojuegoId: widget.filtroVideojuegoId,
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    'Sesiones registradas',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: textColor,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                ]);
-                final error = sessionVm.errorMessage ?? catalogVm.errorMessage;
-                if (error != null) throw AppException(error);
-              },
-              child: _buildSessionsList(
-                sessionVm,
-                isDark,
-                cardBg,
-                textColor,
-                subtextColor,
+                ),
               ),
             ),
-          ),
-        ],
+            _buildSessionsSliver(sessionVm, registrar),
+          ],
+        ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: const Color(0xFF7C5CFF),
-        foregroundColor: Colors.white,
-        onPressed: sessionVm.isSubmitting
-            ? null
-            : () => _mostrarDialogoNuevaSesion(juegoActual),
-        icon: const Icon(Icons.add),
-        label: const Text('Registrar sesión'),
-      ),
+      floatingActionButton: sessionVm.state == ViewState.empty
+          ? null
+          : FloatingActionButton.extended(
+              backgroundColor: const Color(0xFF7C5CFF),
+              foregroundColor: Colors.white,
+              onPressed: registrar,
+              icon: const Icon(Icons.add),
+              label: const Text('Registrar sesión'),
+            ),
     );
   }
 
-  Widget _buildSessionsList(
-    SessionViewModel vm,
-    bool isDark,
-    Color cardBg,
-    Color textColor,
-    Color subtextColor,
-  ) {
+  Widget _buildSessionsSliver(SessionViewModel vm, VoidCallback? registrar) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     switch (vm.state) {
       case ViewState.loading:
-        return RefreshPlaceholder(
-          child: const Center(
-            child: CircularProgressIndicator(color: Color(0xFF7C5CFF)),
-          ),
+        return const SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(child: CircularProgressIndicator()),
         );
 
       case ViewState.error:
-        return RefreshPlaceholder(
+        return SliverFillRemaining(
+          hasScrollBody: false,
           child: Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.wifi_off, size: 48, color: Colors.redAccent),
+                  Icon(Icons.wifi_off_rounded, size: 40, color: colors.error),
                   const SizedBox(height: 12),
                   Text(
                     vm.errorMessage ?? 'Error al cargar las sesiones',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: subtextColor),
+                    style: TextStyle(color: colors.onSurfaceVariant),
                   ),
                   const SizedBox(height: 16),
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF7C5CFF),
-                      foregroundColor: Colors.white,
-                    ),
+                  FilledButton.tonalIcon(
                     onPressed: () => vm.cargarSesiones(
                       videojuegoId: widget.filtroVideojuegoId,
                     ),
@@ -793,69 +628,50 @@ class _SessionsScreenState extends State<SessionsScreen> {
         );
 
       case ViewState.empty:
-        return RefreshPlaceholder(
+        return SliverFillRemaining(
+          hasScrollBody: false,
           child: Center(
-            child: Text(
-              'Aún no has registrado sesiones para este juego.',
-              style: TextStyle(color: subtextColor, fontSize: 15),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.primaryContainer,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Icon(
+                        Icons.timer_outlined,
+                        size: 30,
+                        color: colors.onPrimaryContainer,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Aún no has registrado sesiones para este juego.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    onPressed: registrar,
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Registrar primera sesión'),
+                  ),
+                ],
+              ),
             ),
           ),
         );
 
       case ViewState.success:
-        return ListView.builder(
-          physics: AppRefresh.physics,
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
-          itemCount: vm.sesiones.length,
-          itemBuilder: (context, index) {
-            final sesion = vm.sesiones[index];
-            return Card(
-              key: ValueKey('sesion-${sesion.id}'),
-              color: cardBg,
-              margin: const EdgeInsets.only(bottom: 10),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: ListTile(
-                onLongPress: vm.isSubmitting
-                    ? null
-                    : () => _mostrarAccionesSesion(sesion),
-                leading: CircleAvatar(
-                  backgroundColor: const Color(0xFF7C5CFF)
-                      .withValues(alpha: 0.2),
-                  child: const Icon(
-                    Icons.access_time,
-                    color: Color(0xFF7C5CFF),
-                  ),
-                ),
-                title: Text(
-                  '${sesion.minutosJugados} minutos jugados',
-                  style: TextStyle(
-                    color: textColor,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (sesion.notas.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(
-                          sesion.notas,
-                          style: TextStyle(color: textColor),
-                        ),
-                      ),
-                    const SizedBox(height: 4),
-                    Text(
-                      _formatearFecha(sesion.fecha),
-                      style: TextStyle(color: subtextColor, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
+        return SessionHistory(
+          sessions: vm.sesiones,
+          onSessionMenu: vm.isSubmitting ? null : _mostrarAccionesSesion,
         );
     }
   }

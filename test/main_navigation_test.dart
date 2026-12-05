@@ -619,7 +619,7 @@ void main() {
       await tester.tap(find.text('Hades II'));
       await tester.pumpAndSettle();
       expect(app.router.canPop(), isTrue);
-      expect(find.text('Registrar sesión'), findsOneWidget);
+      expect(find.text('Registrar primera sesión'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(_search).controller!.text, 'Hades');

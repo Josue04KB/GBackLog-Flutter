@@ -147,15 +147,59 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('el tema y las acciones de plataforma caben con texto ampliado', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 720);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    final repo = _SettingsRepository()
+      ..plataformas.add(
+        Plataforma(
+          id: 2,
+          nombre: 'Consola portátil de la colección',
+          fabricante: 'Fabricante de edición especial',
+          formatoDefault: 'Cartucho / Digital',
+        ),
+      );
+    await start(tester, repo);
+    expect(find.text('jugador'), findsOneWidget);
+    expect(find.text('jugador@example.com'), findsOneWidget);
+    expect(find.byIcon(Icons.dark_mode_outlined), findsOneWidget);
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.light_mode_outlined), findsOneWidget);
+    expect(find.text('Tema claro activado'), findsOneWidget);
+    final editar = find.byTooltip('Editar Consola portátil de la colección');
+    await tester.ensureVisible(editar);
+    expect(editar.hitTestable(), findsOneWidget);
+    expect(
+      find.byTooltip('Eliminar Consola portátil de la colección').hitTestable(),
+      findsOneWidget,
+    );
+    expect(find.text('Cartucho / Digital'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
-    'lápiz izquierdo abre datos; cancelar no modifica la plataforma',
+    'el lápiz queda junto a la papelera y abre los datos de la plataforma',
     (tester) async {
       final repo = _SettingsRepository();
       await start(tester, repo);
       final pencil = find.byTooltip('Editar PC');
+      final trash = find.byTooltip('Eliminar PC');
       expect(
         tester.getCenter(pencil).dx,
-        lessThan(tester.getCenter(find.text('PC')).dx),
+        greaterThan(tester.getCenter(find.text('PC')).dx),
+      );
+      expect(tester.getCenter(pencil).dy, tester.getCenter(trash).dy);
+      expect(
+        tester.getTopLeft(trash).dx - tester.getTopRight(pencil).dx,
+        inInclusiveRange(0, 12),
       );
       await tester.tap(pencil);
       await tester.pumpAndSettle();

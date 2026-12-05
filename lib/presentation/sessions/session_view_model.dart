@@ -36,7 +36,12 @@ class SessionViewModel extends ChangeNotifier {
   int get totalMinutos => _totalMinutos;
 
   void _setSesiones(List<SesionJuego> sesiones) {
-    _sesiones = List.unmodifiable(sesiones);
+    final ordenadas = [...sesiones]
+      ..sort((a, b) {
+        final fecha = b.fecha.compareTo(a.fecha);
+        return fecha != 0 ? fecha : b.id.compareTo(a.id);
+      });
+    _sesiones = List.unmodifiable(ordenadas);
     _totalMinutos = sesiones.fold(
       0,
       (total, sesion) => total + sesion.minutosJugados,
@@ -102,10 +107,7 @@ class SessionViewModel extends ChangeNotifier {
     if (_activeGameId != null && creada.videojuegoId != _activeGameId) {
       return _sesiones;
     }
-    return [creada, ..._sesiones.where((s) => s.id != creada.id)]..sort((a, b) {
-      final fecha = b.fecha.compareTo(a.fecha);
-      return fecha != 0 ? fecha : b.id.compareTo(a.id);
-    });
+    return [creada, ..._sesiones.where((s) => s.id != creada.id)];
   }, fallback: 'No pudimos guardar la sesión. Inténtalo de nuevo.');
 
   Future<bool> editarSesion({

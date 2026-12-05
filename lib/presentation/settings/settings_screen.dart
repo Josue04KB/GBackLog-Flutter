@@ -1,18 +1,16 @@
 import 'package:flutter/material.dart';
-
-import '../widgets/app_refresh.dart';
-import '../../core/errors/app_exception.dart';
-
-import '../widgets/app_network_image.dart';
-
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-import '../catalog/catalog_view_model.dart';
-import 'settings_view_model.dart';
-import '../auth/auth_view_model.dart';
-import 'platform_form_sheet.dart';
+import '../../core/errors/app_exception.dart';
 import '../../domain/models/game_models.dart';
+import '../auth/auth_view_model.dart';
+import '../catalog/catalog_view_model.dart';
+import '../widgets/app_network_image.dart';
+import '../widgets/app_refresh.dart';
+import '../widgets/ui_state.dart';
+import 'platform_form_sheet.dart';
+import 'settings_view_model.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -23,56 +21,63 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final catalogo = context.read<CatalogViewModel>();
+      if (catalogo.state == ViewState.loading ||
+          catalogo.state == ViewState.error) {
+        catalogo.cargarMaestros();
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final settingsVm = context.watch<SettingsViewModel>();
-    final catalogVm = context.watch<CatalogViewModel>();
-    final avatarUrl = settingsVm.userAvatarUrl;
+    final settings = context.watch<SettingsViewModel>();
+    final catalogo = context.watch<CatalogViewModel>();
+    final dark = settings.isDarkMode;
+    final brightness = dark ? Brightness.dark : Brightness.light;
+    final theme = ThemeData(
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: const Color(0xFF7C5CFF),
+        brightness: brightness,
+      ),
+      brightness: brightness,
+      useMaterial3: true,
+    );
+    final colors = theme.colorScheme;
+    final plataformas = catalogo.plataformas;
 
-    final brightness = settingsVm.isDarkMode
-        ? Brightness.dark
-        : Brightness.light;
-
-    final bgColor = settingsVm.isDarkMode
-        ? const Color(0xFF0D0C14)
-        : Colors.grey.shade100;
-    final appBarBg = settingsVm.isDarkMode
-        ? const Color(0xFF171622)
-        : Colors.white;
-    final cardBg = settingsVm.isDarkMode
-        ? const Color(0xFF181624)
-        : Colors.white;
-    final textColor = settingsVm.isDarkMode ? Colors.white : Colors.black87;
-    final subtextColor = settingsVm.isDarkMode
-        ? Colors.white54
-        : Colors.grey.shade600;
+    void agregar() => _mostrarFormularioPlataforma(context, dark);
 
     return Theme(
-      data: ThemeData(
-        brightness: brightness,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF7C5CFF),
-          brightness: brightness,
-        ),
-        useMaterial3: true,
-      ),
+      data: theme,
       child: Scaffold(
-        backgroundColor: bgColor,
+        backgroundColor: dark
+            ? const Color(0xFF0D0C14)
+            : const Color(0xFFF5F3FA),
         appBar: AppBar(
           automaticallyImplyLeading: false,
-          backgroundColor: appBarBg,
-          title: Text('Configuración', style: TextStyle(color: textColor)),
-          iconTheme: IconThemeData(color: textColor),
+          backgroundColor: dark ? const Color(0xFF171622) : Colors.white,
+          title: Text(
+            'Configuración',
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
         ),
         body: AppRefresh(
           onRefresh: () async {
-            if (settingsVm.isLoading) return;
+            if (settings.isLoading) return;
             try {
               final results = await Future.wait<Object?>([
-                catalogVm.cargarMaestros(),
-                settingsVm.refrescarPerfil(),
+                catalogo.cargarMaestros(),
+                settings.refrescarPerfil(),
               ]);
-              if (results.first == false && catalogVm.errorMessage != null) {
-                throw AppException(catalogVm.errorMessage!);
+              if (results.first == false && catalogo.errorMessage != null) {
+                throw AppException(catalogo.errorMessage!);
               }
             } finally {
               if (mounted) {
@@ -80,196 +85,131 @@ class _SettingsScreenState extends State<SettingsScreen> {
               }
             }
           },
-          child: ListView(
-            physics: AppRefresh.physics,
-            padding: const EdgeInsets.all(20),
-            children: [
-              // --- SECCIÓN 1: PERFIL DE USUARIO ---
-              const Text(
-                'Perfil de Usuario',
-                style: TextStyle(
-                  color: Color(0xFF7C5CFF),
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                ),
-              ),
-              const SizedBox(height: 12),
-              InkWell(
-                onTap: () async {
-                  await context.push('/perfil');
-                },
-                borderRadius: BorderRadius.circular(16),
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: cardBg,
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: settingsVm.isDarkMode
-                        ? []
-                        : [
-                            const BoxShadow(
-                              color: Colors.black12,
-                              blurRadius: 4,
-                              offset: Offset(0, 2),
-                            ),
-                          ],
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 600),
+              child: ListView(
+                physics: AppRefresh.physics,
+                padding: const EdgeInsets.fromLTRB(16, 15, 16, 24),
+                children: [
+                  const _SectionTitle('Perfil de Usuario'),
+                  _ProfileCard(
+                    username: settings.username ?? 'Usuario activo',
+                    email: settings.userEmail,
+                    avatar: settings.userAvatarUrl,
+                    onTap: () => context.push('/perfil'),
                   ),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 30,
-                        backgroundColor: const Color(0xFF7C5CFF),
-                        backgroundImage:
-                            (avatarUrl != null && avatarUrl.isNotEmpty)
-                            ? resizedNetworkImage(context, avatarUrl, 60)
-                            : null,
-                        child: (avatarUrl == null || avatarUrl.isEmpty)
-                            ? const Icon(
-                                Icons.person,
-                                size: 36,
-                                color: Colors.white,
-                              )
-                            : null,
+                  const SizedBox(height: 20),
+                  const _SectionTitle('Apariencia'),
+                  _SettingsPanel(
+                    child: SwitchListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 4,
                       ),
-                      const SizedBox(width: 16),
-                      Expanded(
+                      secondary: _SettingsIcon(
+                        icon: dark
+                            ? Icons.dark_mode_outlined
+                            : Icons.light_mode_outlined,
+                      ),
+                      title: const Text(
+                        'Tema de la aplicación',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(
+                        dark ? 'Tema oscuro activado' : 'Tema claro activado',
+                      ),
+                      value: dark,
+                      onChanged: settings.toggleTheme,
+                    ),
+                  ),
+                  const SizedBox(height: 17),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: _SectionTitle('Plataformas', bottom: 0),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.tonalIcon(
+                        onPressed: settings.isLoading ? null : agregar,
+                        icon: const Icon(Icons.add_rounded, size: 20),
+                        label: const Text('Agregar'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  _SettingsPanel(
+                    child: switch ((plataformas.isEmpty, catalogo.state)) {
+                      (true, ViewState.loading) => const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Center(child: CircularProgressIndicator()),
+                      ),
+                      (true, ViewState.error) => Padding(
+                        padding: const EdgeInsets.all(16),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              settingsVm.username ?? 'Usuario Activo',
-                              style: TextStyle(
-                                color: textColor,
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              'No pudimos cargar las plataformas.',
+                              style: TextStyle(color: colors.onSurfaceVariant),
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              settingsVm.userEmail ?? 'correo@gpu.com',
-                              style: TextStyle(
-                                color: subtextColor,
-                                fontSize: 13,
-                              ),
-                              overflow: TextOverflow.ellipsis,
+                            TextButton(
+                              onPressed: catalogo.cargarMaestros,
+                              child: const Text('Reintentar'),
                             ),
                           ],
                         ),
                       ),
-                      const Icon(Icons.chevron_right, color: Colors.grey),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-
-              // --- SECCIÓN 2: TEMA VISUAL ---
-              const Text(
-                'Apariencia',
-                style: TextStyle(
-                  color: Color(0xFF7C5CFF),
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                ),
-              ),
-              const SizedBox(height: 8),
-              SwitchListTile(
-                secondary: const Icon(
-                  Icons.brightness_6_outlined,
-                  color: Color(0xFF7C5CFF),
-                  size: 26,
-                ),
-                title: Text(
-                  'Tema de la aplicación',
-                  style: TextStyle(color: textColor),
-                ),
-                subtitle: Text(
-                  settingsVm.isDarkMode
-                      ? 'Tema oscuro activado'
-                      : 'Tema claro activado',
-                  style: TextStyle(color: subtextColor),
-                ),
-                value: settingsVm.isDarkMode,
-                activeThumbColor: const Color(0xFF7C5CFF),
-                onChanged: (val) {
-                  settingsVm.toggleTheme(val);
-                },
-              ),
-              const SizedBox(height: 24),
-
-              // --- SECCIÓN 3: GESTIÓN DE PLATAFORMAS ---
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Plataformas Maestras',
-                    style: TextStyle(
-                      color: Color(0xFF7C5CFF),
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: () => _mostrarFormularioPlataforma(
-                      context,
-                      settingsVm.isDarkMode,
-                    ),
-                    icon: const Icon(Icons.add, color: Color(0xFF7C5CFF)),
-                    label: const Text(
-                      'Agregar',
-                      style: TextStyle(color: Color(0xFF7C5CFF)),
-                    ),
+                      (true, _) => Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          children: [
+                            const _SettingsIcon(icon: Icons.devices_outlined),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Todavía no hay plataformas.',
+                              style: TextStyle(color: colors.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                      _ => Column(
+                        children: [
+                          for (final (index, platform)
+                              in plataformas.indexed) ...[
+                            if (index > 0)
+                              const Divider(
+                                height: 1,
+                                indent: 14,
+                                endIndent: 14,
+                              ),
+                            _PlatformRow(
+                              key: ValueKey(platform.id),
+                              platform: platform,
+                              onEdit: settings.isLoading
+                                  ? null
+                                  : () => _mostrarFormularioPlataforma(
+                                      context,
+                                      dark,
+                                      plataforma: platform,
+                                    ),
+                              onDelete: settings.isLoading
+                                  ? null
+                                  : () =>
+                                        _mostrarDialogoConfirmarBorrarPlataforma(
+                                          context,
+                                          platform.id,
+                                          platform.nombre,
+                                          dark,
+                                        ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    },
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              ...catalogVm.plataformas.map(
-                (p) => Card(
-                  color: cardBg,
-                  margin: const EdgeInsets.only(bottom: 8),
-                  elevation: settingsVm.isDarkMode ? 1 : 2,
-                  child: ListTile(
-                    leading: IconButton(
-                      tooltip: 'Editar ${p.nombre}',
-                      icon: const Icon(
-                        Icons.edit_outlined,
-                        color: Color(0xFF7C5CFF),
-                      ),
-                      onPressed: () => _mostrarFormularioPlataforma(
-                        context,
-                        settingsVm.isDarkMode,
-                        plataforma: p,
-                      ),
-                    ),
-                    title: Text(
-                      p.nombre,
-                      style: TextStyle(
-                        color: textColor,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    subtitle: Text(
-                      'Fabricante: ${p.fabricante} • ${p.formatoDefault}',
-                      style: TextStyle(color: subtextColor),
-                    ),
-                    trailing: IconButton(
-                      icon: const Icon(
-                        Icons.delete_outline,
-                        color: Colors.redAccent,
-                      ),
-                      onPressed: () => _mostrarDialogoConfirmarBorrarPlataforma(
-                        context,
-                        p.id,
-                        p.nombre,
-                        settingsVm.isDarkMode,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -411,6 +351,260 @@ class _SettingsScreenState extends State<SettingsScreen> {
         content: Text(
           plataforma == null ? 'Plataforma creada' : 'Plataforma actualizada',
         ),
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.title, {this.bottom = 8});
+
+  final String title;
+  final double bottom;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: EdgeInsets.only(left: 3, bottom: bottom),
+      child: Semantics(
+        header: true,
+        child: Text(
+          title,
+          style: theme.textTheme.titleSmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Color _panelColor(ThemeData theme) => theme.brightness == Brightness.dark
+    ? const Color(0xFF181624)
+    : Colors.white;
+
+class _SettingsPanel extends StatelessWidget {
+  const _SettingsPanel({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: _panelColor(theme),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: theme.colorScheme.outlineVariant),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _ProfileCard extends StatelessWidget {
+  const _ProfileCard({
+    required this.username,
+    required this.email,
+    required this.avatar,
+    required this.onTap,
+  });
+
+  final String username;
+  final String? email;
+  final String? avatar;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final url = avatar;
+    final address = email;
+    final image = url != null && url.isNotEmpty
+        ? resizedNetworkImage(context, url, 56)
+        : null;
+
+    return _SettingsPanel(
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color.alphaBlend(
+                colors.primary.withValues(alpha: 0.18),
+                _panelColor(theme),
+              ),
+              _panelColor(theme),
+            ],
+          ),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: colors.primary.withValues(alpha: 0.55),
+                    ),
+                  ),
+                  child: CircleAvatar(
+                    radius: 25,
+                    backgroundColor: colors.primaryContainer,
+                    foregroundColor: colors.onPrimaryContainer,
+                    foregroundImage: image,
+                    onForegroundImageError: image == null ? null : (_, _) {},
+                    child: const Icon(Icons.person_rounded, size: 28),
+                  ),
+                ),
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        username,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      if (address != null && address.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          address,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Icon(Icons.chevron_right_rounded, color: colors.primary),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsIcon extends StatelessWidget {
+  const _SettingsIcon({required this.icon});
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.primaryContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Icon(icon, color: colors.onPrimaryContainer, size: 21),
+      ),
+    );
+  }
+}
+
+class _PlatformRow extends StatelessWidget {
+  const _PlatformRow({
+    super.key,
+    required this.platform,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final Plataforma platform;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  platform.nombre,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  'Fabricante: ${platform.fabricante}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                if (platform.formatoDefault.isNotEmpty) ...[
+                  const SizedBox(height: 5),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainerHighest.withValues(
+                        alpha: 0.65,
+                      ),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      child: Text(
+                        platform.formatoDefault,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          IconButton.filledTonal(
+            onPressed: onEdit,
+            tooltip: 'Editar ${platform.nombre}',
+            style: IconButton.styleFrom(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            icon: const Icon(Icons.edit_outlined, size: 20),
+          ),
+          IconButton(
+            onPressed: onDelete,
+            tooltip: 'Eliminar ${platform.nombre}',
+            color: colors.error,
+            icon: const Icon(Icons.delete_outline, size: 21),
+          ),
+        ],
       ),
     );
   }

@@ -13,6 +13,7 @@ import 'package:gamebacklog_cloud/domain/use_cases/registrar_sesion_use_case.dar
 import 'package:gamebacklog_cloud/presentation/catalog/catalog_view_model.dart';
 import 'package:gamebacklog_cloud/presentation/sessions/session_view_model.dart';
 import 'package:gamebacklog_cloud/presentation/sessions/new_session_sheet.dart';
+import 'package:gamebacklog_cloud/presentation/sessions/session_history.dart';
 import 'package:gamebacklog_cloud/presentation/sessions/sessions_screen.dart';
 import 'package:provider/provider.dart';
 
@@ -201,7 +202,7 @@ Future<void> _openForm(
   );
   await tester.pumpAndSettle();
   if (openForm) {
-    await tester.tap(find.text('Registrar sesión'));
+    await tester.tap(_register);
     await tester.pumpAndSettle();
   }
 }
@@ -259,8 +260,74 @@ Finder get _save => find.ancestor(
   matching: find.byType(ElevatedButton),
 );
 
+Finder get _register =>
+    find.textContaining(RegExp(r'^Registrar (primera )?sesión$'));
+
 void main() {
   setUpAll(loadTestFonts);
+
+  testWidgets('agrupa las sesiones por día y permite leer una nota completa', (
+    tester,
+  ) async {
+    final today = DateTime.now();
+    final note = List.filled(
+      10,
+      'Exploré una zona nueva y anoté qué hacer en la próxima partida.',
+    ).join('\n');
+    final repository = _SessionRepository()
+      ..sesiones.addAll([
+        SesionJuego(
+          id: 21,
+          videojuegoId: 7,
+          plataformaId: 3,
+          minutosJugados: 20,
+          notas: 'Avance de ayer',
+          fecha: DateTime(today.year, today.month, today.day - 1, 17),
+        ),
+        SesionJuego(
+          id: 22,
+          videojuegoId: 7,
+          plataformaId: 3,
+          minutosJugados: 45,
+          notas: note,
+          fecha: DateTime(today.year, today.month, today.day, 11, 15),
+        ),
+        SesionJuego(
+          id: 23,
+          videojuegoId: 7,
+          plataformaId: 3,
+          minutosJugados: 30,
+          notas: 'Primera sesión de hoy',
+          fecha: DateTime(today.year, today.month, today.day, 9),
+        ),
+      ]);
+    await _openForm(
+      tester,
+      repository,
+      size: const Size(360, 800),
+      openForm: false,
+    );
+    expect(find.text('Hades II'), findsOneWidget);
+    expect(find.text('Hoy'), findsOneWidget);
+    expect(find.text('Ayer'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Hoy')).dy,
+      lessThan(tester.getTopLeft(find.text('Ayer')).dy),
+    );
+    expect(find.text('11:15'), findsOneWidget);
+    expect(tester.widget<Text>(find.text(note)).maxLines, 2);
+    await _capturePreview(tester, 'session-history');
+    await tester.tap(find.byKey(const ValueKey('sesion-22')));
+    await tester.pumpAndSettle();
+    expect(find.text('Nota de la sesión'), findsOneWidget);
+    final fullNote = tester.widget<SelectableText>(find.byType(SelectableText));
+    expect(fullNote.data, note);
+    expect(fullNote.maxLines, isNull);
+    await tester.tap(find.byTooltip('Cerrar nota'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nota de la sesión'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'pulsación prolongada permite editar sin cambiar id, juego ni fecha',
@@ -287,7 +354,7 @@ void main() {
       expect(repository.insertCalls, 0);
       expect(repository.updateCalls, 1);
       expect(find.text('1h 2m'), findsOneWidget);
-      expect(find.text('62 minutos jugados'), findsOneWidget);
+      expect(find.text('62 min'), findsOneWidget);
       expect(find.text('Sesión actualizada'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -317,7 +384,7 @@ void main() {
       expect(repository.gameUpdateCalls, 1);
       expect(find.text('Switch'), findsOneWidget);
       expect(repository.sesiones.single.plataformaId, 3);
-      await tester.tap(find.text('Registrar sesión'));
+      await tester.tap(_register);
       await tester.pumpAndSettle();
       expect(find.text('Plataforma'), findsNothing);
       await _fillForm(tester);
@@ -384,7 +451,7 @@ void main() {
       await _selectGamePlatform(tester, 'Switch');
       await tester.tap(find.text('Guardar'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Registrar sesión'));
+      await tester.tap(_register);
       await tester.pumpAndSettle();
       expect(find.byType(NewSessionSheet), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -408,7 +475,7 @@ void main() {
     expect(repository.updateCalls, 0);
     expect(repository.deleteCalls, 0);
     expect(repository.sesiones.single.minutosJugados, 60);
-    expect(find.text('60 minutos jugados'), findsOneWidget);
+    expect(find.text('60 min'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -441,7 +508,7 @@ void main() {
     expect(repository.updateCalls, 2);
     pending.complete();
     await tester.pumpAndSettle();
-    expect(find.text('62 minutos jugados'), findsOneWidget);
+    expect(find.text('62 min'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -500,8 +567,20 @@ void main() {
       await tester.tap(find.text('Eliminar sesión'));
       await tester.pumpAndSettle();
       expect(repository.sesiones.single.id, 18);
-      expect(find.text('30 min'), findsOneWidget);
-      expect(find.text('30 minutos jugados'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SessionOverview),
+          matching: find.text('30 min'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('sesion-18')),
+          matching: find.text('30 min'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('1'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -524,7 +603,7 @@ void main() {
       expect(repository.sesiones.single.minutosJugados, 62);
       expect(repository.sesiones.single.notas, 'Superé el primer jefe');
       expect(repository.lastFilter, 7);
-      expect(find.text('62 minutos jugados'), findsOneWidget);
+      expect(find.text('62 min'), findsOneWidget);
     },
   );
 
@@ -551,7 +630,7 @@ void main() {
         expect(find.byType(NewSessionSheet), findsNothing);
         expect(repository.insertCalls, 0);
         if (action != 'back') {
-          await tester.tap(find.text('Registrar sesión'));
+          await tester.tap(_register);
           await tester.pumpAndSettle();
         }
       }
